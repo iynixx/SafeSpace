@@ -1,0 +1,27 @@
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Expo local files
+.expo/
+**/.expo/
+
+# Build output
+dist/
+**/dist/
+web-build/
+**/build/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+google-services.json
+serviceAccountKey.json
+
+# System files
+.DS_Store
+Thumbs.db
