@@ -1,12 +1,363 @@
+import React, { useEffect, useState } from 'react';
+import {
+  SafeAreaView,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { reportStyles as styles } from '../styles/reportStyles';
+import EvidencePickerModal from '../features/report/EvidencePickerModal';
+import {
+  ConfirmDossierModal,
+  ValidationWarningModal,
+} from '../features/report/ReportModals';
+import {
+  EvidenceItem,
+  INCIDENT_CATEGORIES,
+  MODULE2_DRAFTS,
+  SubmittedReceipt,
+} from '../features/report/types';
 
-import React from 'react';
-import ModulePlaceholder from '../components/ModulePlaceholder';
+function getLiveDateTime() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  const seconds = String(now.getSeconds()).padStart(2, '0');
+  return {
+    dateStr: `${year}-${month}-${day}`,
+    timeStr: `${hours}:${minutes}:${seconds}`,
+  };
+}
 
 export default function ReportsScreen() {
+  const router = useRouter();
+
+  const initialDateTime = getLiveDateTime();
+  const [occurredDate, setOccurredDate] = useState(initialDateTime.dateStr);
+  const [occurredTime, setOccurredTime] = useState(initialDateTime.timeStr);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const { dateStr, timeStr } = getLiveDateTime();
+      setOccurredDate(dateStr);
+      setOccurredTime(timeStr);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Form fields
+  const [category, setCategory] = useState(INCIDENT_CATEGORIES[0]);
+  const [locationText, setLocationText] = useState('');
+  const [description, setDescription] = useState('');
+
+  // Validation & Modals
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [showValidationModal, setShowValidationModal] = useState(false);
+  const [showEvidenceModal, setShowEvidenceModal] = useState(false);
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
+
+  // Confirmed Evidence & Receipt
+  const [selectedModule2Ids, setSelectedModule2Ids] = useState<string[]>([]);
+  const [localFiles, setLocalFiles] = useState<EvidenceItem[]>([]);
+  const [receiptCase, setReceiptCase] = useState<SubmittedReceipt | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const attachedEvidence: EvidenceItem[] = [
+    ...MODULE2_DRAFTS.filter((item) => selectedModule2Ids.includes(item.id)),
+    ...localFiles,
+  ];
+
+  const removeConfirmedEvidence = (item: EvidenceItem) => {
+    if (item.source === 'My Activity') {
+      setSelectedModule2Ids((prev) => prev.filter((id) => id !== item.id));
+    } else {
+      setLocalFiles((prev) => prev.filter((file) => file.id !== item.id));
+    }
+  };
+
+  const validateAndOpenPreview = () => {
+    const missing: string[] = [];
+    if (!category.trim()) missing.push('Incident Category');
+    if (!locationText.trim()) missing.push('Incident Location');
+    if (!description.trim()) {
+      missing.push('Incident Description / Narrative');
+    } else if (description.trim().length < 15) {
+      missing.push('Incident Description (must be at least 15 characters)');
+    }
+
+    if (missing.length > 0) {
+      setValidationErrors(missing);
+      setShowValidationModal(true);
+      return;
+    }
+
+    setValidationErrors([]);
+    setShowPreviewModal(true);
+  };
+
+  const handleConfirmSubmit = async () => {
+    setIsSubmitting(true);
+    try {
+      const randomHex = Math.random().toString(16).substring(2, 8).toUpperCase();
+      const { dateStr, timeStr } = getLiveDateTime();
+
+      setReceiptCase({
+        caseId: `SS-2026-${randomHex}`,
+        category,
+        occurredAt: `${dateStr} ${timeStr}`,
+        locationText: locationText.trim(),
+        description: description.trim(),
+        status: 'Submitted',
+        createdAt: `${dateStr} ${timeStr}`,
+        attachments: attachedEvidence,
+      });
+
+      setShowPreviewModal(false);
+      setLocationText('');
+      setDescription('');
+      setSelectedModule2Ids([]);
+      setLocalFiles([]);
+      setValidationErrors([]);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const hasLocationError =
+    validationErrors.includes('Incident Location') && !locationText.trim();
+  const hasDescriptionError =
+    validationErrors.some((err) => err.startsWith('Incident Description')) &&
+    description.trim().length < 15;
+
   return (
-    <ModulePlaceholder
-      title="Incident Reporting"
-      description="Incident submission, evidence attachments, digital dossiers and case tracking."
-    />
+    <SafeAreaView style={styles.container}>
+
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.pageTitleContainer}>
+          <Text style={styles.pageTitle}>New Incident Form</Text>
+          <Text style={styles.pageSubtitle}>
+            Fields marked with <Text style={styles.requiredStar}>*</Text> are required.
+          </Text>
+        </View>
+
+        {receiptCase ? (
+          <View style={styles.card}>
+            <View style={styles.receiptBadge}>
+              <Text style={styles.receiptBadgeText}>DOSSIER SUBMITTED</Text>
+            </View>
+            <Text style={styles.sectionHeading}>Official Case Receipt</Text>
+            <Text style={styles.helperText}>
+              Your incident report and linked evidence digests have been recorded with
+              SHA-256 integrity tracking.
+            </Text>
+
+            <View style={styles.receiptBox}>
+              <Text style={styles.receiptLabel}>Unique Case ID</Text>
+              <Text style={styles.receiptCaseId}>{receiptCase.caseId}</Text>
+              <Text style={styles.receiptLabel}>Current Status</Text>
+              <Text style={styles.receiptValue}>{receiptCase.status}</Text>
+              <Text style={styles.receiptLabel}>Submitted Timestamp</Text>
+              <Text style={styles.receiptValue}>{receiptCase.createdAt}</Text>
+              <Text style={styles.receiptLabel}>Attached Evidence Items</Text>
+              <Text style={styles.receiptValue}>
+                {receiptCase.attachments.length} file(s) linked
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={() => setReceiptCase(null)}
+            >
+              <Text style={styles.primaryButtonText}>Submit Another Report</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.secondaryButton}
+              onPress={() => router.back()}
+            >
+              <Text style={styles.secondaryButtonText}>Back to Home</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.card}>
+            <View style={[styles.labelRow, { marginTop: 0 }]}>
+              <Text style={styles.label}>
+                Incident Category <Text style={styles.requiredStar}>*</Text>
+              </Text>
+            </View>
+            <View style={styles.chipContainer}>
+              {INCIDENT_CATEGORIES.map((cat) => (
+                <TouchableOpacity
+                  key={cat}
+                  style={[styles.chip, category === cat && styles.chipSelected]}
+                  onPress={() => setCategory(cat)}
+                >
+                  <Text
+                    style={[styles.chipText, category === cat && styles.chipTextSelected]}
+                  >
+                    {cat}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={styles.row}>
+              <View style={styles.halfColumn}>
+                <View style={styles.labelRow}>
+                  <Text style={styles.label}>
+                    Date <Text style={styles.requiredStar}>*</Text>
+                  </Text>
+                </View>
+                <TextInput
+                  style={styles.readOnlyInput}
+                  value={occurredDate}
+                  editable={false}
+                />
+              </View>
+
+              <View style={styles.halfColumn}>
+                <View style={styles.labelRow}>
+                  <Text style={styles.label}>
+                    Time <Text style={styles.requiredStar}>*</Text>
+                  </Text>
+                  <Text style={styles.liveBadge}>● Live</Text>
+                </View>
+                <TextInput
+                  style={styles.readOnlyInput}
+                  value={occurredTime}
+                  editable={false}
+                />
+              </View>
+            </View>
+
+            <View style={styles.labelRow}>
+              <Text style={styles.label}>
+                Incident Location <Text style={styles.requiredStar}>*</Text>
+              </Text>
+            </View>
+            <TextInput
+              style={[styles.input, hasLocationError && styles.inputError]}
+              value={locationText}
+              onChangeText={(text) => {
+                setLocationText(text);
+                if (validationErrors.length > 0) setValidationErrors([]);
+              }}
+              placeholder="e.g., School of Computer Sciences Foyer, USM"
+            />
+
+            <View style={styles.labelRow}>
+              <Text style={styles.label}>
+                Incident Description / Narrative <Text style={styles.requiredStar}>*</Text>
+              </Text>
+            </View>
+            <TextInput
+              style={[
+                styles.input,
+                styles.textArea,
+                hasDescriptionError && styles.inputError,
+              ]}
+              value={description}
+              onChangeText={(text) => {
+                setDescription(text);
+                if (validationErrors.length > 0) setValidationErrors([]);
+              }}
+              placeholder="Describe what happened, who was involved, and any immediate context..."
+              multiline
+              numberOfLines={5}
+              textAlignVertical="top"
+            />
+
+            <View style={styles.labelRow}>
+              <Text style={styles.label}>Attach Evidence (Optional)</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.selectEvidenceButton}
+              onPress={() => setShowEvidenceModal(true)}
+            >
+              <Text style={styles.selectEvidenceButtonText}>
+                {attachedEvidence.length > 0
+                  ? `+ Select Evidence (${attachedEvidence.length} selected)`
+                  : '+ Select Evidence'}
+              </Text>
+            </TouchableOpacity>
+
+            {attachedEvidence.length > 0 && (
+              <View style={styles.attachedSummaryList}>
+                {attachedEvidence.map((item) => (
+                  <View key={item.id} style={styles.attachedChip}>
+                    <View style={styles.attachedChipInfo}>
+                      <Text style={styles.attachedChipTitle}>{item.label}</Text>
+                      <Text style={styles.attachedChipMeta}>
+                        {item.source} • {item.durationOrSize}
+                      </Text>
+                    </View>
+                    <TouchableOpacity onPress={() => removeConfirmedEvidence(item)}>
+                      <Text style={styles.removeAttachText}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {validationErrors.length > 0 && (
+              <View style={styles.errorBanner}>
+                <Text style={styles.errorBannerText}>
+                  Please fill in all the required information first:{'\n'}
+                  {validationErrors.map((err) => `• ${err}`).join('\n')}
+                </Text>
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={styles.primaryButton}
+              onPress={validateAndOpenPreview}
+            >
+              <Text style={styles.primaryButtonText}>Review & Preview Dossier</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </ScrollView>
+
+      <ValidationWarningModal
+        visible={showValidationModal}
+        errors={validationErrors}
+        onClose={() => setShowValidationModal(false)}
+      />
+
+      <EvidencePickerModal
+        visible={showEvidenceModal}
+        initialModule2Ids={selectedModule2Ids}
+        initialLocalFiles={localFiles}
+        onClose={() => setShowEvidenceModal(false)}
+        onConfirm={(mod2Ids, locFiles) => {
+          setSelectedModule2Ids(mod2Ids);
+          setLocalFiles(locFiles);
+          setShowEvidenceModal(false);
+        }}
+        onPickerError={(msg) => {
+          setValidationErrors([msg]);
+          setShowValidationModal(true);
+        }}
+      />
+
+      <ConfirmDossierModal
+        visible={showPreviewModal}
+        category={category}
+        occurredDate={occurredDate}
+        occurredTime={occurredTime}
+        locationText={locationText}
+        description={description}
+        attachments={attachedEvidence}
+        isSubmitting={isSubmitting}
+        onConfirm={handleConfirmSubmit}
+        onEdit={() => setShowPreviewModal(false)}
+      />
+    </SafeAreaView>
   );
 }

@@ -17,7 +17,7 @@ export default function HomeScreen() {
     { name: 'Record Evidence', path: '/evidence' },
     { name: 'Chat Support', path: '/chatbot' },
     { name: 'Report Incident', path: '/reports' },
-    { name: 'My Cases', path: '/reports' },
+    { name: 'My Cases', path: '/cases' },
   ];
 
   return (

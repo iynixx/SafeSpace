@@ -59,6 +59,14 @@ export default function RootLayout() {
         }}
       />
 
+      {/* My Cases */}
+      <Stack.Screen
+        name="cases"
+        options={{
+          title: 'My Cases',
+        }}
+      />
+
       {/* Existing Expo starter page */}
       <Stack.Screen
         name="explore"
