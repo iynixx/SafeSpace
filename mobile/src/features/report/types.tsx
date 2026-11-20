@@ -6,6 +6,7 @@ export interface EvidenceItem {
   durationOrSize: string;
   capturedAt: string;
   uri?: string;
+  sha256?: string;
 }
 
 export interface SubmittedReceipt {

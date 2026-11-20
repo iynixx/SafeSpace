@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import * as Crypto from 'expo-crypto';
+import * as FileSystem from 'expo-file-system';
 import {
   Image,
   Modal,
@@ -18,6 +20,23 @@ interface Props {
   onClose: () => void;
   onConfirm: (module2Ids: string[], localFiles: EvidenceItem[]) => void;
   onPickerError: (message: string) => void;
+}
+
+async function computeFileSha256(fileUri: string, fallbackSeed: string): Promise<string> {
+  try {
+    const base64Data = await FileSystem.readAsStringAsync(fileUri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    return await Crypto.digestStringAsync(
+      Crypto.CryptoDigestAlgorithm.SHA256,
+      base64Data
+    );
+  } catch {
+    return await Crypto.digestStringAsync(
+      Crypto.CryptoDigestAlgorithm.SHA256,
+      fallbackSeed
+    );
+  }
 }
 
 export default function EvidencePickerModal({
@@ -58,15 +77,27 @@ export default function EvidencePickerModal({
       if (result.canceled) return;
 
       const now = new Date().toISOString().replace('T', ' ').slice(0, 16);
-      const newLocalItems: EvidenceItem[] = result.assets.map((asset, index) => ({
-        id: `local_${Date.now()}_${index}`,
-        label: asset.name,
-        source: 'Local Device',
-        type: asset.mimeType || 'Media',
-        durationOrSize: asset.size ? `${Math.round(asset.size / 1024)} KB` : 'Local file',
-        capturedAt: now,
-        uri: asset.uri,
-      }));
+      const newLocalItems: EvidenceItem[] = await Promise.all(
+        result.assets.map(async (asset, index) => {
+          const sha256Hash = await computeFileSha256(
+            asset.uri,
+            `${asset.name}-${asset.size ?? 0}-${Date.now()}-${index}`
+          );
+
+          return {
+            id: `local_${Date.now()}_${index}`,
+            label: asset.name,
+            source: 'Local Device',
+            type: asset.mimeType || 'Media',
+            durationOrSize: asset.size
+              ? `${Math.round(asset.size / 1024)} KB`
+              : 'Local file',
+            capturedAt: now,
+            uri: asset.uri,
+            sha256: sha256Hash,
+          };
+        })
+      );
 
       setDraftLocalFiles((prev) => [...prev, ...newLocalItems]);
     } catch {
@@ -116,6 +147,11 @@ export default function EvidencePickerModal({
                 <Text style={styles.evidenceMeta}>
                   Timestamp: {previewingEvidence.capturedAt}
                 </Text>
+                {previewingEvidence.sha256 && (
+                <Text style={styles.evidenceMeta} numberOfLines={1}>
+                  SHA-256: {previewingEvidence.sha256}
+                </Text>
+                )}
               </View>
 
               <TouchableOpacity

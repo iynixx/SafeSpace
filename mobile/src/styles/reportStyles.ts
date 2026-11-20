@@ -161,6 +161,19 @@ export const reportStyles = StyleSheet.create({
   textArea: {
     minHeight: 110,
   },
+  gpsButton: {
+    backgroundColor: '#d8fbe8',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#0f714a',
+  },
+  gpsButtonText: {
+    color: '#0f714a',
+    fontSize: 12,
+    fontWeight: '600',
+  },
   selectEvidenceButton: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import * as Location from 'expo-location';
 import {
   SafeAreaView,
   ScrollView,
@@ -101,6 +102,51 @@ export default function ReportsScreen() {
     setShowPreviewModal(true);
   };
 
+  const [isLocating, setIsLocating] = useState(false);
+
+const handleUseCurrentLocation = async () => {
+  setIsLocating(true);
+  try {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') {
+      setValidationErrors([
+        'Location permission was denied. Please enter the incident location manually.',
+      ]);
+      setShowValidationModal(true);
+      return;
+    }
+
+    const position = await Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Balanced,
+    });
+    const { latitude, longitude } = position.coords;
+
+    // Reverse-geocode coordinates into a readable campus/street address
+    const places = await Location.reverseGeocodeAsync({ latitude, longitude });
+    const place = places[0];
+    const addressParts = [
+      place?.name,
+      place?.street,
+      place?.district || place?.city,
+    ].filter(Boolean);
+
+    const formattedLocation =
+      addressParts.length > 0
+        ? `${addressParts.join(', ')} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`
+        : `GPS Coordinates: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+
+    setLocationText(formattedLocation);
+    if (validationErrors.length > 0) setValidationErrors([]);
+  } catch {
+    setValidationErrors([
+      'Unable to fetch GPS location right now. Please type the location manually.',
+    ]);
+    setShowValidationModal(true);
+  } finally {
+    setIsLocating(false);
+  }
+};
+
   const handleConfirmSubmit = async () => {
     setIsSubmitting(true);
     try {
@@ -171,11 +217,14 @@ export default function ReportsScreen() {
             </View>
 
             <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={() => setReceiptCase(null)}
-            >
-              <Text style={styles.primaryButtonText}>Submit Another Report</Text>
-            </TouchableOpacity>
+            style={styles.primaryButton}
+            onPress={() => {
+              setReceiptCase(null);
+              router.replace('/cases');
+            }}
+          >
+            <Text style={styles.primaryButtonText}>View My Cases</Text>
+          </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.secondaryButton}
@@ -241,6 +290,21 @@ export default function ReportsScreen() {
                 Incident Location <Text style={styles.requiredStar}>*</Text>
               </Text>
             </View>
+            <View style={styles.labelRow}>
+            <Text style={styles.label}>
+              Incident Location <Text style={styles.requiredStar}>*</Text>
+            </Text>
+            <TouchableOpacity
+              style={styles.gpsButton}
+              onPress={handleUseCurrentLocation}
+              disabled={isLocating}
+              >
+            <Text style={styles.gpsButtonText}>
+              {isLocating ? 'Locating...' : 'Use Current GPS'}
+            </Text>
+          </TouchableOpacity>
+          </View>
+
             <TextInput
               style={[styles.input, hasLocationError && styles.inputError]}
               value={locationText}
