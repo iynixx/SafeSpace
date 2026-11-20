@@ -246,7 +246,7 @@ export default function EvidenceScreen() {
         const videoResult = await cameraRef.current.recordAsync({
           maxDuration: MAX_DURATION_SEC,
         });
-        const isAuto = stopReasonRef.current === 'auto';
+        const isAuto = (stopReasonRef.current as 'manual' | 'auto') === 'auto';
         const finalDuration = isAuto ? MAX_DURATION_SEC : elapsedRef.current;
         await finalizeCapturedFile(videoResult?.uri, finalDuration, isAuto);
       }
