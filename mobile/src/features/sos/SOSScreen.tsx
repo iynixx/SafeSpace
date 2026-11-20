@@ -8,6 +8,8 @@ import {
   ScrollView,
   ActivityIndicator,
   StatusBar,
+  Linking,
+  Alert,
 } from 'react-native';
 
 import { styles } from '../../styles/sosStyles';
@@ -20,27 +22,32 @@ import {
 type EmergencyMode = 'escape' | 'hide' | null;
 
 export default function SOSScreen() {
-  // GPS information
+  // GPS state
   const [location, setLocation] =
     useState<GPSCoordinates | null>(null);
 
   const [loading, setLoading] = useState(false);
 
   const [message, setMessage] = useState(
-    'Tap the button below to retrieve your current location.'
+    'Location has not been requested.'
   );
 
-  // SOS emergency state
+  // Local SOS test state
   const [sosActive, setSosActive] = useState(false);
 
-  // Selected emergency response mode
+  // Response mode
   const [selectedMode, setSelectedMode] =
     useState<EmergencyMode>(null);
 
-  // Prevent outdated GPS requests from updating the screen
-  const requestId = useRef(0);
+  // Expandable sections
+  const [showGPSDetails, setShowGPSDetails] =
+    useState(false);
 
-  // Prevent multiple GPS requests at the same time
+  const [showDeveloperTools, setShowDeveloperTools] =
+    useState(false);
+
+  // GPS request handling
+  const requestId = useRef(0);
   const loadingRef = useRef(false);
 
   // Retrieve the current GPS location
@@ -52,28 +59,31 @@ export default function SOSScreen() {
     const currentRequest = ++requestId.current;
 
     setLoading(true);
-    setMessage('Retrieving your current GPS location...');
+    setMessage('Retrieving GPS location...');
 
     try {
       const result = await getCurrentGPSLocation();
 
-      // Ignore outdated location requests
-      if (currentRequest !== requestId.current) return;
+      if (currentRequest !== requestId.current) {
+        return;
+      }
 
       if (result.success) {
         setLocation(result.data);
-        setMessage('Location retrieved successfully.');
+        setMessage('GPS location available.');
       } else {
         setLocation(null);
         setMessage(result.message);
       }
     } catch (error) {
-      if (currentRequest !== requestId.current) return;
+      if (currentRequest !== requestId.current) {
+        return;
+      }
 
-      console.error('Location error:', error);
+      console.error('GPS error:', error);
 
       setLocation(null);
-      setMessage('Unable to retrieve your location.');
+      setMessage('Unable to retrieve GPS location.');
     } finally {
       if (currentRequest === requestId.current) {
         loadingRef.current = false;
@@ -82,43 +92,126 @@ export default function SOSScreen() {
     }
   };
 
-  // Activate a local SOS test session
+  // Activate local SOS test immediately
   const handleActivateSOS = () => {
     if (sosActive) return;
 
-    // Activate SOS immediately
     setSosActive(true);
     setSelectedMode(null);
 
-    setMessage(
-      'SOS test activated. Retrieving GPS location...'
-    );
-
-    // Retrieve GPS without delaying SOS activation
+    // GPS runs separately and must not block activation
     void handleGetLocation();
   };
 
-  // Select Escape Mode or Hide & Rescue Mode
+  // Select an emergency response mode
   const handleSelectMode = (mode: EmergencyMode) => {
-    if (!sosActive) return;
+    if (!sosActive) {
+      Alert.alert(
+        'Activate SOS First',
+        'Start the SOS test session before selecting ' +
+          'an emergency response mode.'
+      );
+      return;
+    }
 
     setSelectedMode(mode);
+
+    if (mode === 'hide') {
+      setShowGPSDetails(true);
+    }
   };
 
-  // End the local SOS test session
-  const handleStopSOS = () => {
-    // Invalidate any unfinished location request
+  // Open the Android phone dialer
+  const openPhoneDialer = async (number: string) => {
+    try {
+      await Linking.openURL(`tel:${number}`);
+    } catch (error) {
+      console.error('Dialer error:', error);
+
+      Alert.alert(
+        'Unable to Open Dialer',
+        'The phone dialer could not be opened. ' +
+          'Please check your device.'
+      );
+    }
+  };
+
+  // Emergency calling works even without SOS activation
+  const handleEmergencyCall = () => {
+    Alert.alert(
+      'Emergency Services — 999',
+      'Open the phone dialer with 999 prefilled? ' +
+        'During development, do not place a real ' +
+        'emergency call for testing.',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Open Dialer',
+          onPress: () => {
+            void openPhoneDialer('999');
+          },
+        },
+      ]
+    );
+  };
+
+  // Development-only dialer test
+  const handleTestDialer = () => {
+    Alert.alert(
+      'Phone Dialer Test',
+      'This opens the dialer with a dummy number. ' +
+        'Do not place the call.',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Open Dialer',
+          onPress: () => {
+            void openPhoneDialer('1234567890');
+          },
+        },
+      ]
+    );
+  };
+
+  // Stop the SOS test and clear temporary state
+  const stopSOSSession = () => {
     requestId.current += 1;
     loadingRef.current = false;
 
-    // Clear the emergency state
     setSosActive(false);
     setSelectedMode(null);
-    setLoading(false);
     setLocation(null);
+    setLoading(false);
+    setShowGPSDetails(false);
 
     setMessage(
-      'SOS test session ended. No emergency alerts were sent.'
+      'SOS test ended. No emergency alerts were sent.'
+    );
+  };
+
+  // Prevent accidental session termination
+  const handleStopSOS = () => {
+    Alert.alert(
+      'End SOS Test Session?',
+      'This will end the local SOS test and clear ' +
+        'its current GPS information.',
+      [
+        {
+          text: 'Keep Active',
+          style: 'cancel',
+        },
+        {
+          text: 'End Test',
+          style: 'destructive',
+          onPress: stopSOSSession,
+        },
+      ]
     );
   };
 
@@ -129,285 +222,386 @@ export default function SOSScreen() {
     >
       <StatusBar barStyle="dark-content" />
 
-      {/* Screen Header */}
+      {/* Header */}
       <Text style={styles.title}>
-        SOS & Emergency Routing
+        SOS & Emergency
       </Text>
 
       <Text style={styles.subtitle}>
-        Your safety is our priority.
+        SafeSpace Emergency Assistance
       </Text>
 
       {/* Development Notice */}
       <View style={styles.warningBox}>
         <Text style={styles.warningText}>
-          Development preview only. SOS activation does
-          not yet notify emergency contacts or authorities.
+          DEVELOPMENT PREVIEW: SOS alerts and rescue
+          notifications are not yet connected.
         </Text>
       </View>
 
-      {/* Emergency SOS Section */}
+      {/* Primary SOS Action */}
       <View style={styles.sosCard}>
-        <Text style={styles.sectionTitle}>
-          Emergency SOS
-        </Text>
-
-        <Text style={styles.description}>
-          Activate a local emergency test session.
-          Your latest GPS location will be requested.
-        </Text>
-
         {!sosActive ? (
-          // SOS Activation Button
-          <Pressable
-            style={styles.activateButton}
-            onPress={handleActivateSOS}
-            accessibilityRole="button"
-            accessibilityLabel="Activate SOS test"
-          >
-            <Text style={styles.activateButtonText}>
-              ACTIVATE SOS
+          <>
+            <Text style={styles.sectionTitle}>
+              Emergency SOS
             </Text>
-          </Pressable>
+
+            <Text style={styles.description}>
+              Start an emergency test session.
+              GPS location will be requested automatically.
+            </Text>
+
+            <Pressable
+              style={styles.activateButton}
+              onPress={handleActivateSOS}
+              accessibilityRole="button"
+              accessibilityLabel="Activate SOS test"
+            >
+              <Text style={styles.activateButtonText}>
+                ACTIVATE SOS
+              </Text>
+
+              <Text style={styles.activateButtonSubtext}>
+                Start emergency test
+              </Text>
+            </Pressable>
+          </>
         ) : (
           <View style={styles.activeSection}>
-            {/* Active SOS Status */}
             <View style={styles.activeStatusBox}>
               <Text style={styles.activeStatusText}>
                 SOS TEST ACTIVE
               </Text>
 
               <Text style={styles.activeDescription}>
-                Emergency mode is active on this device.
-                No alert has been transmitted.
+                Local test session started.
+                No emergency alert has been sent.
               </Text>
             </View>
 
-            <Text style={styles.modeHeading}>
-              Emergency Response Options
+            <Text style={styles.activeHint}>
+              Choose Escape or Hide & Rescue below.
             </Text>
-
-            {/* Clickable Escape Mode */}
-            <Pressable
-              style={[
-                styles.modeBox,
-                selectedMode === 'escape' &&
-                  styles.selectedModeBox,
-              ]}
-              onPress={() => handleSelectMode('escape')}
-              accessibilityRole="button"
-              accessibilityLabel="Select Escape Mode"
-            >
-              <Text style={styles.modeTitle}>
-                Escape Mode
-              </Text>
-
-              <Text style={styles.modeDescription}>
-                Find a nearby safe location and get
-                directions.
-              </Text>
-            </Pressable>
-
-            {/* Clickable Hide & Rescue Mode */}
-            <Pressable
-              style={[
-                styles.modeBox,
-                selectedMode === 'hide' &&
-                  styles.selectedModeBox,
-              ]}
-              onPress={() => handleSelectMode('hide')}
-              accessibilityRole="button"
-              accessibilityLabel="Select Hide and Rescue Mode"
-            >
-              <Text style={styles.modeTitle}>
-                Hide & Rescue Mode
-              </Text>
-
-              <Text style={styles.modeDescription}>
-                View your GPS coordinates for emergency
-                assistance.
-              </Text>
-            </Pressable>
-
-            {/* Escape Mode Information */}
-            {selectedMode === 'escape' && (
-              <View style={styles.selectedModeBox}>
-                <Text style={styles.selectedModeTitle}>
-                  Escape Mode Selected
-                </Text>
-
-                <Text style={styles.modeDescription}>
-                  Safe-zone navigation will be implemented
-                  in the next development stage.
-                </Text>
-
-                <Text style={styles.modeDescription}>
-                  No directions have been started yet.
-                </Text>
-              </View>
-            )}
-
-            {/* Hide & Rescue Mode Information */}
-            {selectedMode === 'hide' && (
-              <View style={styles.selectedModeBox}>
-                <Text style={styles.selectedModeTitle}>
-                  Hide & Rescue Mode Selected
-                </Text>
-
-                {location ? (
-                  <View>
-                    <Text style={styles.coordinateLabel}>
-                      Latitude
-                    </Text>
-
-                    <Text style={styles.coordinateValue}>
-                      {location.latitude.toFixed(6)}
-                    </Text>
-
-                    <Text style={styles.coordinateLabel}>
-                      Longitude
-                    </Text>
-
-                    <Text style={styles.coordinateValue}>
-                      {location.longitude.toFixed(6)}
-                    </Text>
-
-                    <Text style={styles.coordinateLabel}>
-                      Accuracy
-                    </Text>
-
-                    <Text style={styles.coordinateValue}>
-                      {location.accuracy !== null
-                        ? `± ${location.accuracy.toFixed(1)} metres`
-                        : 'Unavailable'}
-                    </Text>
-                  </View>
-                ) : (
-                  <Text style={styles.modeDescription}>
-                    Your GPS location is currently
-                    unavailable. Check your location
-                    permission or refresh your location.
-                  </Text>
-                )}
-
-                <Text style={styles.modeDescription}>
-                  Your location has not been sent to
-                  campus security. Live tracking is not
-                  available in this development version.
-                </Text>
-              </View>
-            )}
-
-            {/* Stop SOS Test */}
-            <Pressable
-              style={styles.stopButton}
-              onPress={handleStopSOS}
-              accessibilityRole="button"
-              accessibilityLabel="End SOS test session"
-            >
-              <Text style={styles.stopButtonText}>
-                End SOS Test Session
-              </Text>
-            </Pressable>
           </View>
         )}
       </View>
 
-      {/* GPS Location Section */}
-      <View style={styles.locationCard}>
+      {/* Always-Accessible Emergency Calling */}
+      <View style={styles.callSection}>
         <Text style={styles.sectionTitle}>
-          Current GPS Location
+          Emergency Call
         </Text>
 
         <Text style={styles.description}>
-          Your location can help emergency responders
-          identify where you are.
+          You can access the phone dialer at any time,
+          even if SOS or GPS is unavailable.
         </Text>
 
-        {/* GPS Status */}
-        <Text style={styles.statusText}>
-          {message}
+        <Pressable
+          style={styles.emergencyCallButton}
+          onPress={handleEmergencyCall}
+          accessibilityRole="button"
+          accessibilityLabel="Open emergency dialer for 999"
+        >
+          <Text style={styles.callButtonText}>
+            Call Emergency Services — 999
+          </Text>
+        </Pressable>
+
+        <Text style={styles.callNote}>
+          Opens the Android dialer. You must confirm
+          the call in the phone app.
+        </Text>
+      </View>
+
+      {/* Emergency Response Modes */}
+      <View style={styles.responseSection}>
+        <Text style={styles.sectionTitle}>
+          Emergency Response
         </Text>
 
-        {/* GPS Loading Indicator */}
-        {loading && (
-          <ActivityIndicator
-            size="large"
-            color="#247D78"
-            style={styles.loader}
-          />
-        )}
+        <Text style={styles.description}>
+          {sosActive
+            ? 'Choose the action most suitable for your situation.'
+            : 'Activate SOS to access the emergency response modes.'}
+        </Text>
 
-        {/* Current GPS Coordinates */}
-        {location && (
-          <View style={styles.coordinatesBox}>
-            <Text style={styles.coordinateLabel}>
-              Latitude
+        <View style={styles.modeRow}>
+          {/* Escape Mode */}
+          <Pressable
+            style={[
+              styles.modeButton,
+              selectedMode === 'escape' &&
+                styles.modeButtonSelected,
+              !sosActive && styles.modeButtonDisabled,
+            ]}
+            onPress={() => handleSelectMode('escape')}
+            accessibilityRole="button"
+            accessibilityLabel="Escape Mode"
+            accessibilityState={{
+              disabled: !sosActive,
+              selected: selectedMode === 'escape',
+            }}
+          >
+            <Text style={styles.modeIcon}>
+              {'\u{1F6B6}'}
             </Text>
 
-            <Text style={styles.coordinateValue}>
-              {location.latitude.toFixed(6)}
+            <Text style={styles.modeTitle}>
+              ESCAPE
             </Text>
 
-            <Text style={styles.coordinateLabel}>
-              Longitude
+            <Text style={styles.modeDescriptionCentered}>
+              Find a safe place
+            </Text>
+          </Pressable>
+
+          {/* Hide & Rescue Mode */}
+          <Pressable
+            style={[
+              styles.modeButton,
+              selectedMode === 'hide' &&
+                styles.modeButtonSelected,
+              !sosActive && styles.modeButtonDisabled,
+            ]}
+            onPress={() => handleSelectMode('hide')}
+            accessibilityRole="button"
+            accessibilityLabel="Hide and Rescue Mode"
+            accessibilityState={{
+              disabled: !sosActive,
+              selected: selectedMode === 'hide',
+            }}
+          >
+            <Text style={styles.modeIcon}>
+              {'\u{1F6E1}\uFE0F'}
             </Text>
 
-            <Text style={styles.coordinateValue}>
-              {location.longitude.toFixed(6)}
+            <Text style={styles.modeTitle}>
+              HIDE & RESCUE
             </Text>
 
-            <Text style={styles.coordinateLabel}>
-              Accuracy
+            <Text style={styles.modeDescriptionCentered}>
+              Stay and seek help
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Escape Mode Details */}
+        {selectedMode === 'escape' && sosActive && (
+          <View style={styles.selectedModeBox}>
+            <Text style={styles.selectedModeTitle}>
+              Escape Mode Selected
             </Text>
 
-            <Text style={styles.coordinateValue}>
-              {location.accuracy !== null
-                ? `± ${location.accuracy.toFixed(1)} metres`
-                : 'Unavailable'}
+            <Text style={styles.modeDescription}>
+              Safe-zone navigation is the next
+              feature to be implemented.
             </Text>
 
-            <Text style={styles.coordinateLabel}>
-              Last Updated
-            </Text>
-
-            <Text style={styles.coordinateValue}>
-              {new Date(
-                location.timestamp
-              ).toLocaleTimeString()}
+            <Text style={styles.modeDescription}>
+              No navigation has started yet.
             </Text>
           </View>
         )}
 
-        {/* Get / Refresh Location */}
-        <Pressable
-          style={[
-            styles.locationButton,
-            loading && styles.disabledButton,
-          ]}
-          onPress={handleGetLocation}
-          disabled={loading}
-          accessibilityRole="button"
-          accessibilityLabel={
-            location
-              ? 'Refresh my location'
-              : 'Get my current location'
-          }
-        >
-          <Text style={styles.locationButtonText}>
-            {loading
-              ? 'Getting Location...'
-              : location
-                ? 'Refresh My Location'
-                : 'Get My Current Location'}
-          </Text>
-        </Pressable>
+        {/* Hide & Rescue Details */}
+        {selectedMode === 'hide' && sosActive && (
+          <View style={styles.selectedModeBox}>
+            <Text style={styles.selectedModeTitle}>
+              Hide & Rescue Mode Selected
+            </Text>
+
+            {location ? (
+              <>
+                <Text style={styles.coordinateLabel}>
+                  Your Latitude
+                </Text>
+
+                <Text style={styles.coordinateValue}>
+                  {location.latitude.toFixed(6)}
+                </Text>
+
+                <Text style={styles.coordinateLabel}>
+                  Your Longitude
+                </Text>
+
+                <Text style={styles.coordinateValue}>
+                  {location.longitude.toFixed(6)}
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.modeDescription}>
+                GPS location is unavailable.
+                You can try refreshing it below.
+              </Text>
+            )}
+
+            <Text style={styles.rescueWarning}>
+              No rescue notification or live
+              location tracking is active.
+              Campus security has not been notified.
+            </Text>
+          </View>
+        )}
       </View>
 
-      {/* Footer Warning */}
+      {/* Compact GPS Section */}
+      <View style={styles.locationCard}>
+        <Pressable
+          style={styles.gpsHeader}
+          onPress={() => setShowGPSDetails(!showGPSDetails)}
+          accessibilityRole="button"
+          accessibilityLabel="Toggle GPS location details"
+        >
+          <View style={styles.gpsHeaderText}>
+            <Text style={styles.gpsTitle}>
+              GPS Location
+            </Text>
+
+            <Text style={styles.gpsStatus}>
+              {loading
+                ? 'Getting location...'
+                : location
+                  ? 'Location available'
+                  : 'Location unavailable'}
+            </Text>
+          </View>
+
+          <Text style={styles.expandText}>
+            {showGPSDetails ? 'Hide ▲' : 'Details ▼'}
+          </Text>
+        </Pressable>
+
+        {showGPSDetails && (
+          <View style={styles.gpsDetails}>
+            <Text style={styles.statusText}>
+              {message}
+            </Text>
+
+            {loading && (
+              <ActivityIndicator
+                size="large"
+                color="#247D78"
+                style={styles.loader}
+              />
+            )}
+
+            {location && (
+              <View style={styles.coordinatesBox}>
+                <Text style={styles.coordinateLabel}>
+                  Latitude
+                </Text>
+
+                <Text style={styles.coordinateValue}>
+                  {location.latitude.toFixed(6)}
+                </Text>
+
+                <Text style={styles.coordinateLabel}>
+                  Longitude
+                </Text>
+
+                <Text style={styles.coordinateValue}>
+                  {location.longitude.toFixed(6)}
+                </Text>
+
+                <Text style={styles.coordinateLabel}>
+                  Accuracy
+                </Text>
+
+                <Text style={styles.coordinateValue}>
+                  {location.accuracy !== null
+                    ? `± ${location.accuracy.toFixed(1)} metres`
+                    : 'Unavailable'}
+                </Text>
+
+                <Text style={styles.coordinateLabel}>
+                  Last Updated
+                </Text>
+
+                <Text style={styles.coordinateValue}>
+                  {new Date(
+                    location.timestamp
+                  ).toLocaleTimeString()}
+                </Text>
+              </View>
+            )}
+
+            <Pressable
+              style={[
+                styles.locationButton,
+                loading && styles.disabledButton,
+              ]}
+              onPress={handleGetLocation}
+              disabled={loading}
+              accessibilityRole="button"
+            >
+              <Text style={styles.locationButtonText}>
+                {loading
+                  ? 'Getting Location...'
+                  : location
+                    ? 'Refresh My Location'
+                    : 'Get My Current Location'}
+              </Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+
+      {/* End SOS Session */}
+      {sosActive && (
+        <Pressable
+          style={styles.stopButton}
+          onPress={handleStopSOS}
+          accessibilityRole="button"
+          accessibilityLabel="End SOS test session"
+        >
+          <Text style={styles.stopButtonText}>
+            End SOS Test Session
+          </Text>
+        </Pressable>
+      )}
+
+      {/* Development Tools */}
+      <View style={styles.developerSection}>
+        <Pressable
+          onPress={() =>
+            setShowDeveloperTools(!showDeveloperTools)
+          }
+          accessibilityRole="button"
+        >
+          <Text style={styles.developerHeading}>
+            {showDeveloperTools
+              ? 'Hide Development Tools ▲'
+              : 'Development Tools ▼'}
+          </Text>
+        </Pressable>
+
+        {showDeveloperTools && (
+          <View style={styles.developerContent}>
+            <Text style={styles.developerDescription}>
+              Use this section for testing only.
+              Do not place real calls.
+            </Text>
+
+            <Pressable
+              style={styles.testCallButton}
+              onPress={handleTestDialer}
+              accessibilityRole="button"
+            >
+              <Text style={styles.callButtonText}>
+                Open Phone Dialer (Test)
+              </Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+
+      {/* Footer */}
       <Text style={styles.footerText}>
-        Test session only. Location is not being
-        transmitted to emergency services.
+        SafeSpace development preview.
+        GPS data stays on this screen and is not
+        transmitted to emergency responders.
       </Text>
     </ScrollView>
   );
