@@ -109,6 +109,30 @@ export const evidenceStyles = StyleSheet.create({
     fontWeight: '700',
     color: '#B33A45',
   },
+  cameraContainer: {
+    height: 220,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#1D3442',
+    marginBottom: 14,
+  },
+  cameraPreview: {
+    flex: 1,
+  },
+  cameraOverlayTag: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    backgroundColor: 'rgba(29, 52, 66, 0.78)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  cameraOverlayText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
   timerBox: {
     alignItems: 'center',
     paddingVertical: 16,
@@ -132,6 +156,8 @@ export const evidenceStyles = StyleSheet.create({
     color: '#267D78',
     fontWeight: '600',
     marginTop: 6,
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
   startButton: {
     backgroundColor: '#267D78',
@@ -176,6 +202,19 @@ export const evidenceStyles = StyleSheet.create({
     fontSize: 13,
     color: '#4A5D68',
     marginTop: 2,
+  },
+  emptyVaultCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E7ECE9',
+    alignItems: 'center',
+  },
+  emptyVaultText: {
+    fontSize: 14,
+    color: '#4A5D68',
+    textAlign: 'center',
   },
   evidenceCard: {
     backgroundColor: '#FFFFFF',
@@ -254,6 +293,17 @@ export const evidenceStyles = StyleSheet.create({
   modalActions: {
     marginTop: 14,
     gap: 10,
+  },
+  playBtn: {
+    backgroundColor: '#267D78',
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  playBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 15,
   },
   deleteBtn: {
     backgroundColor: '#B33A45',

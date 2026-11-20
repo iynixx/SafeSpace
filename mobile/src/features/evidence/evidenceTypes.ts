@@ -20,7 +20,9 @@ export interface EvidenceRecord {
   autoStopped: boolean;
   state: EvidenceLifecycleState;
   locked: boolean;
+  fileUri: string;
   fileSizeLabel: string;
+  sha256Full: string;
   sha256Preview: string;
   storagePath: string;
   attachedToCaseId?: string;
