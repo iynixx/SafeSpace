@@ -265,6 +265,12 @@ export const evidenceStyles = StyleSheet.create({
     fontSize: 12,
     color: '#6C7D86',
   },
+  adminSyncTag: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#267D78',
+    marginTop: 4,
+  },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(29, 52, 66, 0.55)',
@@ -275,12 +281,23 @@ export const evidenceStyles = StyleSheet.create({
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     padding: 20,
+    maxHeight: '88%',
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: '700',
     color: '#1D3442',
     marginBottom: 12,
+  },
+  videoPlaybackBox: {
+    height: 200,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#000000',
+    marginBottom: 12,
+  },
+  videoPlaybackPlayer: {
+    flex: 1,
   },
   detailRow: {
     fontSize: 14,

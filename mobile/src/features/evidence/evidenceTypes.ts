@@ -26,4 +26,6 @@ export interface EvidenceRecord {
   sha256Preview: string;
   storagePath: string;
   attachedToCaseId?: string;
+  adminSynced?: boolean;
+  adminSyncNote?: string;
 }
