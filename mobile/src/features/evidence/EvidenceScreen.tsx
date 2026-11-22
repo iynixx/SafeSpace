@@ -37,6 +37,8 @@ import {
 
 const MAX_DURATION_SEC = 900; // 15 minutes per SafeSpace specification
 
+type EvidenceTopTab = 'capture' | 'activity';
+
 function formatSeconds(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
@@ -51,6 +53,7 @@ function formatBytes(bytes?: number): string {
 }
 
 export default function EvidenceScreen() {
+  const [activeTab, setActiveTab] = useState<EvidenceTopTab>('capture');
   const [selectedMediaType, setSelectedMediaType] = useState<MediaType>('audio');
   const [recorderState, setRecorderState] = useState<EvidenceLifecycleState>('IDLE');
   const [elapsedSec, setElapsedSec] = useState<number>(0);
@@ -92,13 +95,13 @@ export default function EvidenceScreen() {
     elapsedRef.current = elapsedSec;
   }, [elapsedSec]);
 
-  // Reset camera state when switching away from video
+  // Reset camera state when switching away from video or leaving capture tab
   useEffect(() => {
-    if (selectedMediaType !== 'video') {
+    if (selectedMediaType !== 'video' || activeTab !== 'capture') {
       setIsCameraReady(false);
       setCameraFacing('back');
     }
-  }, [selectedMediaType]);
+  }, [selectedMediaType, activeTab]);
 
   // 15-minute (900s) automatic stop countdown
   useEffect(() => {
@@ -251,13 +254,18 @@ export default function EvidenceScreen() {
 
         Alert.alert(
           'Draft Saved to My Activity',
-          `Saved ${id} (${record.fileSizeLabel}) to local private storage with SHA-256 verification. Tap it below to play back.`
+          `Saved ${id} (${record.fileSizeLabel}) to local private storage with SHA-256 verification. Open the My Activity tab to play back.`
         );
       }
     } catch (error) {
       setRecorderState('RETRYABLE_FAILURE');
       Alert.alert('Storage Error', `Failed to save or hash evidence file: ${String(error)}`);
     }
+  };
+
+  const handleSelectTopTab = (tab: EvidenceTopTab) => {
+    if (isRecording) return;
+    setActiveTab(tab);
   };
 
   // Request camera/mic permissions first and release audio lock before mounting CameraView
@@ -465,197 +473,242 @@ export default function EvidenceScreen() {
           </Text>
         </View>
 
-        {/* Recording Hub Card */}
-        <View style={styles.card}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={styles.sectionTitle}>Recording Hub</Text>
-            <View style={[styles.badge, isRecording ? styles.badgeRecording : styles.badgeIdle]}>
-              <Text style={[styles.badgeText, isRecording && styles.badgeTextRecording]}>
-                {recorderState}
-              </Text>
-            </View>
-          </View>
-
-          {/* Media Type Selector */}
-          <View style={styles.toggleRow}>
-            <TouchableOpacity
-              disabled={isRecording}
-              style={[
-                styles.toggleBtn,
-                selectedMediaType === 'audio' && styles.toggleBtnActive,
-                isRecording && styles.disabledOpacity,
-              ]}
-              onPress={() => setSelectedMediaType('audio')}
-            >
-              <Text
-                style={[
-                  styles.toggleBtnText,
-                  selectedMediaType === 'audio' && styles.toggleBtnTextActive,
-                ]}
-              >
-                Audio Capture
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              disabled={isRecording}
-              style={[
-                styles.toggleBtn,
-                selectedMediaType === 'video' && styles.toggleBtnActive,
-                isRecording && styles.disabledOpacity,
-              ]}
-              onPress={handleSelectVideoMode}
-            >
-              <Text
-                style={[
-                  styles.toggleBtnText,
-                  selectedMediaType === 'video' && styles.toggleBtnTextActive,
-                ]}
-              >
-                Video Capture
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Live OS Permission Status */}
+        {/* Top Navigation Tabs: Evidence Capture | My Activity */}
+        <View style={styles.topTabRow}>
           <TouchableOpacity
             disabled={isRecording}
-            style={styles.permissionRow}
-            onPress={() => ensurePermissions(selectedMediaType)}
+            style={[
+              styles.topTabBtn,
+              activeTab === 'capture' && styles.topTabBtnActive,
+              isRecording && activeTab !== 'capture' && styles.disabledOpacity,
+            ]}
+            onPress={() => handleSelectTopTab('capture')}
           >
-            <Text style={styles.permissionLabel}>
-              {selectedMediaType === 'audio' ? 'Microphone' : 'Camera & Mic'} OS Permission:{' '}
-              <Text
-                style={
-                  isPermissionReady ? styles.permissionGrantedText : styles.permissionDeniedText
-                }
-              >
-                {isPermissionReady ? 'Granted' : 'Not Granted (Tap to Request)'}
-              </Text>
+            <Text
+              style={[
+                styles.topTabText,
+                activeTab === 'capture' && styles.topTabTextActive,
+              ]}
+            >
+              Evidence Capture
             </Text>
           </TouchableOpacity>
 
-          {/* Live Camera Preview when Video Capture is selected */}
-          {selectedMediaType === 'video' && (
-            <View style={styles.cameraContainer}>
-              <CameraView
-                ref={cameraRef}
-                style={styles.cameraPreview}
-                facing={cameraFacing}
-                mode="video"
-                videoQuality="480p"
-                onCameraReady={() => setIsCameraReady(true)}
-                onMountError={(e) => {
-                  setIsCameraReady(false);
-                  Alert.alert('Camera Error', e.message);
-                }}
-              />
+          <TouchableOpacity
+            disabled={isRecording}
+            style={[
+              styles.topTabBtn,
+              activeTab === 'activity' && styles.topTabBtnActive,
+              isRecording && styles.disabledOpacity,
+            ]}
+            onPress={() => handleSelectTopTab('activity')}
+          >
+            <Text
+              style={[
+                styles.topTabText,
+                activeTab === 'activity' && styles.topTabTextActive,
+              ]}
+            >
+              My Activity
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {activeTab === 'capture' ? (
+          /* Tab 1: Recording Hub */
+          <View style={styles.card}>
+            <View style={styles.cardHeaderRow}>
+              <Text style={styles.sectionTitle}>Recording Hub</Text>
+              <View style={[styles.badge, isRecording ? styles.badgeRecording : styles.badgeIdle]}>
+                <Text style={[styles.badgeText, isRecording && styles.badgeTextRecording]}>
+                  {recorderState}
+                </Text>
+              </View>
+            </View>
+
+            {/* Media Type Selector */}
+            <View style={styles.toggleRow}>
               <TouchableOpacity
                 disabled={isRecording}
-                style={styles.cameraOverlayTag}
-                onPress={handleFlipCamera}
+                style={[
+                  styles.toggleBtn,
+                  selectedMediaType === 'audio' && styles.toggleBtnActive,
+                  isRecording && styles.disabledOpacity,
+                ]}
+                onPress={() => setSelectedMediaType('audio')}
               >
-                <Text style={styles.cameraOverlayText}>
-                  {isRecording
-                    ? `REC • ${cameraFacing.toUpperCase()} CAMERA`
-                    : isCameraReady
-                    ? `CAMERA READY (${cameraFacing.toUpperCase()} - TAP TO FLIP)`
-                    : `INITIALIZING ${cameraFacing.toUpperCase()} CAMERA...`}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* Timer Display */}
-          <View style={styles.timerBox}>
-            <Text style={styles.timerMain}>{formatSeconds(elapsedSec)}</Text>
-            <Text style={styles.timerSub}>
-              Remaining before 15-min auto-lock: {formatSeconds(remainingSec)}
-            </Text>
-            {isRecording && selectedMediaType === 'audio' && (
-              <Text style={styles.foregroundNotice}>
-                Active microphone capture — saving to local My Activity storage.
-              </Text>
-            )}
-          </View>
-
-          {/* Start / Stop Controls */}
-          {!isRecording ? (
-            <TouchableOpacity style={styles.startButton} onPress={handleStartRecording}>
-              <Text style={styles.startButtonText}>
-                Start {selectedMediaType === 'audio' ? 'Audio' : 'Video'} Recording
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.activeControls}>
-              <TouchableOpacity style={styles.stopButton} onPress={handleManualStop}>
-                <Text style={styles.stopButtonText}>Stop & Save Draft</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.simButton} onPress={handleSimulate15MinLimit}>
-                <Text style={styles.simButtonText}>Test 14:58 → 15:00 Auto-Stop</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-
-        {/* My Activity / Local Evidence Vault */}
-        <View style={styles.vaultHeader}>
-          <Text style={styles.sectionTitle}>My Activity (Evidence Vault)</Text>
-          <Text style={styles.vaultHint}>
-            Tap any recording to play audio/video in-app and inspect SHA-256 verification.
-          </Text>
-        </View>
-
-        {evidenceList.length === 0 ? (
-          <View style={styles.emptyVaultCard}>
-            <Text style={styles.emptyVaultText}>
-              No recordings yet. Tap Start Recording above to capture audio or video evidence.
-            </Text>
-          </View>
-        ) : (
-          evidenceList.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              style={styles.evidenceCard}
-              onPress={() => setSelectedItem(item)}
-            >
-              <View style={styles.evidenceTopRow}>
-                <Text style={styles.evidenceId}>
-                  {item.mediaType === 'audio' ? '[AUDIO]' : '[VIDEO]'} {item.id}
-                </Text>
-                <View
+                <Text
                   style={[
-                    styles.statusPill,
-                    item.locked ? styles.statusLocked : styles.statusDraft,
+                    styles.toggleBtnText,
+                    selectedMediaType === 'audio' && styles.toggleBtnTextActive,
                   ]}
                 >
-                  <Text
-                    style={
-                      item.locked ? styles.statusPillTextLocked : styles.statusPillTextDraft
-                    }
-                  >
-                    {item.locked ? 'LOCKED (15M)' : 'DRAFT'}
-                  </Text>
-                </View>
-              </View>
+                  Audio Capture
+                </Text>
+              </TouchableOpacity>
 
-              <Text style={styles.evidenceMeta}>
-                Recorded: {item.createdAt} • Duration: {formatSeconds(item.durationSec)} •{' '}
-                {item.fileSizeLabel}
+              <TouchableOpacity
+                disabled={isRecording}
+                style={[
+                  styles.toggleBtn,
+                  selectedMediaType === 'video' && styles.toggleBtnActive,
+                  isRecording && styles.disabledOpacity,
+                ]}
+                onPress={handleSelectVideoMode}
+              >
+                <Text
+                  style={[
+                    styles.toggleBtnText,
+                    selectedMediaType === 'video' && styles.toggleBtnTextActive,
+                  ]}
+                >
+                  Video Capture
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Live OS Permission Status */}
+            <TouchableOpacity
+              disabled={isRecording}
+              style={styles.permissionRow}
+              onPress={() => ensurePermissions(selectedMediaType)}
+            >
+              <Text style={styles.permissionLabel}>
+                {selectedMediaType === 'audio' ? 'Microphone' : 'Camera & Mic'} OS Permission:{' '}
+                <Text
+                  style={
+                    isPermissionReady ? styles.permissionGrantedText : styles.permissionDeniedText
+                  }
+                >
+                  {isPermissionReady ? 'Granted' : 'Not Granted (Tap to Request)'}
+                </Text>
               </Text>
-              <Text style={styles.evidenceHash} numberOfLines={1}>
-                SHA-256: {item.sha256Preview}
+            </TouchableOpacity>
+
+            {/* Live Camera Preview when Video Capture is selected */}
+            {selectedMediaType === 'video' && (
+              <View style={styles.cameraContainer}>
+                <CameraView
+                  ref={cameraRef}
+                  style={styles.cameraPreview}
+                  facing={cameraFacing}
+                  mode="video"
+                  videoQuality="480p"
+                  onCameraReady={() => setIsCameraReady(true)}
+                  onMountError={(e) => {
+                    setIsCameraReady(false);
+                    Alert.alert('Camera Error', e.message);
+                  }}
+                />
+                <TouchableOpacity
+                  disabled={isRecording}
+                  style={styles.cameraOverlayTag}
+                  onPress={handleFlipCamera}
+                >
+                  <Text style={styles.cameraOverlayText}>
+                    {isRecording
+                      ? `REC • ${cameraFacing.toUpperCase()} CAMERA`
+                      : isCameraReady
+                      ? `CAMERA READY (${cameraFacing.toUpperCase()} - TAP TO FLIP)`
+                      : `INITIALIZING ${cameraFacing.toUpperCase()} CAMERA...`}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Timer Display */}
+            <View style={styles.timerBox}>
+              <Text style={styles.timerMain}>{formatSeconds(elapsedSec)}</Text>
+              <Text style={styles.timerSub}>
+                Remaining before 15-min auto-lock: {formatSeconds(remainingSec)}
               </Text>
-              {item.locked && (
-                <Text style={styles.adminSyncTag}>
-                  {item.adminSynced
-                    ? 'Admin DB: Synced for Dashboard Review'
-                    : 'Admin DB: Locked & Queued for Dashboard Sync'}
+              {isRecording && selectedMediaType === 'audio' && (
+                <Text style={styles.foregroundNotice}>
+                  Active microphone capture — saving to local My Activity storage.
                 </Text>
               )}
-            </TouchableOpacity>
-          ))
+            </View>
+
+            {/* Start / Stop Controls */}
+            {!isRecording ? (
+              <TouchableOpacity style={styles.startButton} onPress={handleStartRecording}>
+                <Text style={styles.startButtonText}>
+                  Start {selectedMediaType === 'audio' ? 'Audio' : 'Video'} Recording
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.activeControls}>
+                <TouchableOpacity style={styles.stopButton} onPress={handleManualStop}>
+                  <Text style={styles.stopButtonText}>Stop & Save Draft</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.simButton} onPress={handleSimulate15MinLimit}>
+                  <Text style={styles.simButtonText}>Test 14:58 → 15:00 Auto-Stop</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        ) : (
+          /* Tab 2: My Activity */
+          <View>
+            <View style={styles.vaultHeader}>
+              <Text style={styles.sectionTitle}>My Activity</Text>
+              <Text style={styles.vaultHint}>
+                Tap any recording to play audio/video in-app and inspect SHA-256 verification.
+              </Text>
+            </View>
+
+            {evidenceList.length === 0 ? (
+              <View style={styles.emptyVaultCard}>
+                <Text style={styles.emptyVaultText}>
+                  No recordings yet. Switch to Evidence Capture to record audio or video evidence.
+                </Text>
+              </View>
+            ) : (
+              evidenceList.map((item) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.evidenceCard}
+                  onPress={() => setSelectedItem(item)}
+                >
+                  <View style={styles.evidenceTopRow}>
+                    <Text style={styles.evidenceId}>
+                      {item.mediaType === 'audio' ? '[AUDIO]' : '[VIDEO]'} {item.id}
+                    </Text>
+                    <View
+                      style={[
+                        styles.statusPill,
+                        item.locked ? styles.statusLocked : styles.statusDraft,
+                      ]}
+                    >
+                      <Text
+                        style={
+                          item.locked ? styles.statusPillTextLocked : styles.statusPillTextDraft
+                        }
+                      >
+                        {item.locked ? 'LOCKED (15M)' : 'DRAFT'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Text style={styles.evidenceMeta}>
+                    Recorded: {item.createdAt} • Duration: {formatSeconds(item.durationSec)} •{' '}
+                    {item.fileSizeLabel}
+                  </Text>
+                  <Text style={styles.evidenceHash} numberOfLines={1}>
+                    SHA-256: {item.sha256Preview}
+                  </Text>
+                  {item.locked && (
+                    <Text style={styles.adminSyncTag}>
+                      {item.adminSynced
+                        ? 'Admin DB: Synced for Dashboard Review'
+                        : 'Admin DB: Locked & Queued for Dashboard Sync'}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              ))
+            )}
+          </View>
         )}
       </ScrollView>
 

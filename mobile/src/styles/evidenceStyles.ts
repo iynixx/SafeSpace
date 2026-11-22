@@ -10,7 +10,7 @@ export const evidenceStyles = StyleSheet.create({
     paddingBottom: 36,
   },
   header: {
-    marginBottom: 16,
+    marginBottom: 14,
   },
   title: {
     fontSize: 24,
@@ -22,6 +22,31 @@ export const evidenceStyles = StyleSheet.create({
     fontSize: 14,
     color: '#4A5D68',
     lineHeight: 20,
+  },
+  topTabRow: {
+    flexDirection: 'row',
+    backgroundColor: '#E7ECE9',
+    borderRadius: 10,
+    padding: 4,
+    marginBottom: 16,
+    gap: 6,
+  },
+  topTabBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  topTabBtnActive: {
+    backgroundColor: '#1D3442',
+  },
+  topTabText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1D3442',
+  },
+  topTabTextActive: {
+    color: '#FFFFFF',
   },
   card: {
     backgroundColor: '#FFFFFF',
@@ -88,7 +113,7 @@ export const evidenceStyles = StyleSheet.create({
     color: '#FFFFFF',
   },
   disabledOpacity: {
-    opacity: 0.5,
+    opacity: 0.45,
   },
   permissionRow: {
     paddingVertical: 8,
@@ -196,7 +221,7 @@ export const evidenceStyles = StyleSheet.create({
     fontWeight: '600',
   },
   vaultHeader: {
-    marginBottom: 10,
+    marginBottom: 12,
   },
   vaultHint: {
     fontSize: 13,
@@ -206,7 +231,7 @@ export const evidenceStyles = StyleSheet.create({
   emptyVaultCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 10,
-    padding: 18,
+    padding: 20,
     borderWidth: 1,
     borderColor: '#E7ECE9',
     alignItems: 'center',
