@@ -310,7 +310,6 @@ export default function EvidenceScreen() {
         setRecorderState('RECORDING');
         const videoResult = await cameraRef.current.recordAsync({
           maxDuration: MAX_DURATION_SEC,
-          videoQuality: '480p',
         });
         const reachedLimit = elapsedRef.current >= MAX_DURATION_SEC - 30;
         const isAuto =
@@ -544,6 +543,7 @@ export default function EvidenceScreen() {
                 style={styles.cameraPreview}
                 facing={cameraFacing}
                 mode="video"
+                videoQuality="480p"
                 onCameraReady={() => setIsCameraReady(true)}
                 onMountError={(e) => {
                   setIsCameraReady(false);
