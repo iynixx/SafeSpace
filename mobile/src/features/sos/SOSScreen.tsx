@@ -1,6 +1,4 @@
-
-import React, { useRef, useState } from 'react';
-
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,271 +11,403 @@ import {
 } from 'react-native';
 
 import { styles } from '../../styles/sosStyles';
-
 import {
   getCurrentGPSLocation,
   type GPSCoordinates,
 } from '../../services/locationService';
+import {
+  activateSOSApi,
+  updateSOSLocationApi,
+  terminateSOSApi,
+  checkSOSBackendHealth,
+  getIncidentDetailApi,
+  type SOSIncidentStatus,
+  type EmergencyMode as ApiEmergencyMode,
+} from '../../services/sosApiService';
+import { emergencySessionStore } from '../../services/emergencySessionStore';
+import { authService, UserRole, UserSession } from '../../services/authService';
+import { useRouter } from 'expo-router';
+import EscapeModeView from './EscapeModeView';
+import HideRescueModeView from './HideRescueModeView';
+import SafeDirectoryView from './SafeDirectoryView';
+import TrustedContactsView from './TrustedContactsView';
+import SecurityAdminDashboard from '../admin/SecurityAdminDashboard';
 
 type EmergencyMode = 'escape' | 'hide' | null;
 
 export default function SOSScreen() {
+  const router = useRouter();
+  const [userSession, setUserSession] = useState<UserSession | null>(authService.getCurrentUser());
+
+  useEffect(() => {
+    const session = authService.getCurrentUser();
+    if (!session) {
+      router.replace('/login' as any);
+    } else {
+      setUserSession(session);
+    }
+  }, []);
+
+  const currentUser: UserSession = userSession || {
+    userId: 'USR-STUDENT-01',
+    email: 'student@usm.my',
+    fullName: 'Xin Yi (Student)',
+    role: 'ROLE_STUDENT',
+    token: '',
+  };
+  const currentStudentId = currentUser.userId;
+
+  // Restore initial state from persistent store if screen was unmounted/reopened
+  const restoredSession = emergencySessionStore.getState();
+
+  const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
+
   // GPS state
-  const [location, setLocation] =
-    useState<GPSCoordinates | null>(null);
-
-  const [loading, setLoading] = useState(false);
-
-  const [message, setMessage] = useState(
-    'Location has not been requested.'
+  const [location, setLocation] = useState<GPSCoordinates | null>(restoredSession.location);
+  const [loadingLocation, setLoadingLocation] = useState(false);
+  const [locationMessage, setLocationMessage] = useState(
+    restoredSession.location ? 'GPS location available.' : 'Location has not been requested.'
   );
 
-  // Local SOS test state
-  const [sosActive, setSosActive] = useState(false);
+  // Real backend SOS session state (restored if active)
+  const [incidentId, setIncidentId] = useState<string | null>(restoredSession.incidentId);
+  const [incidentStatus, setIncidentStatus] = useState<SOSIncidentStatus | null>(restoredSession.incidentStatus);
+  const [alertNotice, setAlertNotice] = useState<string | null>(restoredSession.alertNotice);
+  const [isActivating, setIsActivating] = useState(false);
 
   // Response mode
-  const [selectedMode, setSelectedMode] =
-    useState<EmergencyMode>(null);
+  const [selectedMode, setSelectedMode] = useState<EmergencyMode>(restoredSession.selectedMode);
+
+  // Non-Emergency Directory Toggle (when SOS is not active)
+  const [showDirectory, setShowDirectory] = useState(false);
 
   // Expandable sections
-  const [showGPSDetails, setShowGPSDetails] =
-    useState(false);
+  const [showGPSDetails, setShowGPSDetails] = useState(false);
 
-  const [showDeveloperTools, setShowDeveloperTools] =
-    useState(false);
-
-  // GPS request handling
   const requestId = useRef(0);
-  const loadingRef = useRef(false);
+  const loadingLocationRef = useRef(false);
 
-  // Retrieve the current GPS location
-  const handleGetLocation = async () => {
-    if (loadingRef.current) return;
+  useEffect(() => {
+    void verifyBackend();
+    if (!location) {
+      void handleGetLocation();
+    }
+  }, []);
 
-    loadingRef.current = true;
+  // Poll backend for real-time status updates (e.g. when Campus Security acknowledges the alert)
+  useEffect(() => {
+    if (!incidentId) return;
+
+    const interval = setInterval(async () => {
+      const res = await getIncidentDetailApi(incidentId);
+      if (res.success && res.data) {
+        if (res.data.status !== incidentStatus) {
+          setIncidentStatus(res.data.status);
+          if (res.data.status === 'ACKNOWLEDGED' && res.data.acknowledgedBy) {
+            setAlertNotice(`✓ Campus Security patrol dispatched by ${res.data.acknowledgedBy}!`);
+          }
+        }
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [incidentId, incidentStatus]);
+
+  const verifyBackend = async () => {
+    const res = await checkSOSBackendHealth();
+    setBackendOnline(res.success);
+  };
+
+  const handleGetLocation = async (activeIncidentId?: string) => {
+    if (loadingLocationRef.current) return;
+    loadingLocationRef.current = true;
 
     const currentRequest = ++requestId.current;
-
-    setLoading(true);
-    setMessage('Retrieving GPS location...');
+    setLoadingLocation(true);
+    setLocationMessage('Retrieving GPS location...');
 
     try {
       const result = await getCurrentGPSLocation();
-
-      if (currentRequest !== requestId.current) {
-        return;
-      }
+      if (currentRequest !== requestId.current) return;
 
       if (result.success) {
         setLocation(result.data);
-        setMessage('GPS location available.');
+        setLocationMessage('GPS location available.');
+        emergencySessionStore.updateLocation(result.data);
+
+        const targetIncident = activeIncidentId || incidentId;
+        if (targetIncident) {
+          void updateSOSLocationApi(targetIncident, result.data);
+        }
       } else {
         setLocation(null);
-        setMessage(result.message);
+        setLocationMessage(result.message);
       }
     } catch (error) {
-      if (currentRequest !== requestId.current) {
-        return;
-      }
-
+      if (currentRequest !== requestId.current) return;
       console.error('GPS error:', error);
-
       setLocation(null);
-      setMessage('Unable to retrieve GPS location.');
+      setLocationMessage('Unable to retrieve GPS location.');
     } finally {
       if (currentRequest === requestId.current) {
-        loadingRef.current = false;
-        setLoading(false);
+        loadingLocationRef.current = false;
+        setLoadingLocation(false);
       }
     }
   };
 
-  // Activate local SOS test immediately
-  const handleActivateSOS = () => {
-    if (sosActive) return;
+  const handleActivateSOS = async () => {
+    if (incidentId || isActivating) return;
 
-    setSosActive(true);
-    setSelectedMode(null);
+    setIsActivating(true);
+    setAlertNotice('Initiating emergency alert with backend...');
 
-    // GPS runs separately and must not block activation
-    void handleGetLocation();
+    try {
+      const apiMode: ApiEmergencyMode =
+        selectedMode === 'escape' ? 'ESCAPE' : selectedMode === 'hide' ? 'HIDE_AND_RESCUE' : 'NONE';
+
+      const response = await activateSOSApi(currentStudentId, apiMode, location);
+
+      if (response.success && response.data) {
+        setIncidentId(response.data.incidentId);
+        setIncidentStatus(response.data.status);
+        setAlertNotice(response.data.message);
+
+        emergencySessionStore.setSession(
+          response.data.incidentId,
+          response.data.status,
+          response.data.message,
+          selectedMode,
+          location
+        );
+
+        void handleGetLocation(response.data.incidentId);
+      } else {
+        Alert.alert(
+          'Alert Dispatch Issue',
+          response.error || 'Could not communicate with the safety backend. You can still call 999 directly.'
+        );
+        setAlertNotice('Backend alert failed. Please use Emergency Call (999).');
+      }
+    } catch (err: any) {
+      Alert.alert('Network Error', 'Unable to reach SafeSpace server. Please call 999 immediately.');
+      setAlertNotice('Network unreachable. Please call 999.');
+    } finally {
+      setIsActivating(false);
+    }
   };
 
-  // Select an emergency response mode
   const handleSelectMode = (mode: EmergencyMode) => {
-    if (!sosActive) {
+    if (!incidentId) {
       Alert.alert(
         'Activate SOS First',
-        'Start the SOS test session before selecting ' +
-          'an emergency response mode.'
+        'Start an SOS emergency session before selecting an emergency response mode.'
       );
       return;
     }
 
     setSelectedMode(mode);
+    emergencySessionStore.updateMode(mode);
 
     if (mode === 'hide') {
-      setShowGPSDetails(true);
+      setShowGPSDetails(false);
     }
   };
 
-  // Open the Android phone dialer
   const openPhoneDialer = async (number: string) => {
     try {
       await Linking.openURL(`tel:${number}`);
     } catch (error) {
       console.error('Dialer error:', error);
-
-      Alert.alert(
-        'Unable to Open Dialer',
-        'The phone dialer could not be opened. ' +
-          'Please check your device.'
-      );
+      Alert.alert('Unable to Open Dialer', 'The phone dialer could not be opened. Please dial 999 manually.');
     }
   };
 
-  // Emergency calling works even without SOS activation
   const handleEmergencyCall = () => {
     Alert.alert(
       'Emergency Services — 999',
-      'Open the phone dialer with 999 prefilled? ' +
-        'During development, do not place a real ' +
-        'emergency call for testing.',
+      'Open the phone dialer with 999 prefilled? (Testing: remember not to place real calls)',
       [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Open Dialer',
-          onPress: () => {
-            void openPhoneDialer('999');
-          },
-        },
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Open Dialer', onPress: () => void openPhoneDialer('999') },
       ]
     );
   };
 
-  // Development-only dialer test
-  const handleTestDialer = () => {
-    Alert.alert(
-      'Phone Dialer Test',
-      'This opens the dialer with a dummy number. ' +
-        'Do not place the call.',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Open Dialer',
-          onPress: () => {
-            void openPhoneDialer('1234567890');
-          },
-        },
-      ]
-    );
-  };
+  const stopSOSSession = async () => {
+    if (incidentId) {
+      const activeId = incidentId;
+      setAlertNotice('Resolving emergency session on backend...');
+      await terminateSOSApi(activeId);
+    }
 
-  // Stop the SOS test and clear temporary state
-  const stopSOSSession = () => {
     requestId.current += 1;
-    loadingRef.current = false;
+    loadingLocationRef.current = false;
 
-    setSosActive(false);
+    emergencySessionStore.clearSession();
+    setIncidentId(null);
+    setIncidentStatus(null);
     setSelectedMode(null);
-    setLocation(null);
-    setLoading(false);
+    setLoadingLocation(false);
     setShowGPSDetails(false);
-
-    setMessage(
-      'SOS test ended. No emergency alerts were sent.'
-    );
+    setAlertNotice('SOS session resolved safely.');
   };
 
-  // Prevent accidental session termination
   const handleStopSOS = () => {
     Alert.alert(
-      'End SOS Test Session?',
-      'This will end the local SOS test and clear ' +
-        'its current GPS information.',
+      'End SOS Session?',
+      'This will resolve the emergency incident and stop tracking updates.',
       [
-        {
-          text: 'Keep Active',
-          style: 'cancel',
-        },
-        {
-          text: 'End Test',
-          style: 'destructive',
-          onPress: stopSOSSession,
-        },
+        { text: 'Keep Active', style: 'cancel' },
+        { text: 'End SOS', style: 'destructive', onPress: () => void stopSOSSession() },
       ]
     );
   };
 
+  // If Security Admin role is active, render the Security Command Console
+  if (currentUser.role === 'ROLE_ADMIN') {
+    return (
+      <SecurityAdminDashboard
+        onSwitchToStudent={() => {
+          const newSession = authService.switchRole('ROLE_STUDENT');
+          setUserSession(newSession);
+        }}
+        onLogout={() => {
+          authService.logout();
+          router.replace('/login' as any);
+        }}
+      />
+    );
+  }
+
+  const sosActive = incidentId !== null;
+  const isAcknowledged = incidentStatus === 'ACKNOWLEDGED';
+
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-    >
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <StatusBar barStyle="dark-content" />
 
+      {/* Role Switcher Demo Banner & Sign Out */}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <Text style={{ fontSize: 13, color: '#172A3A', fontWeight: 'bold' }}>
+          👤 User
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          <Pressable
+            style={{ backgroundColor: '#E0F2FE', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
+            onPress={() => {
+              const newSession = authService.switchRole('ROLE_ADMIN');
+              setUserSession(newSession);
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={{ color: '#0369A1', fontSize: 11, fontWeight: 'bold' }}>
+              ⇄ Admin Console
+            </Text>
+          </Pressable>
+          <Pressable
+            style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
+            onPress={() => {
+              authService.logout();
+              router.replace('/login' as any);
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={{ color: '#DC2626', fontSize: 11, fontWeight: 'bold' }}>
+              Sign Out
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
       {/* Header */}
-      <Text style={styles.title}>
-        SOS & Emergency
-      </Text>
+      <Text style={styles.title}>SOS & Emergency</Text>
+      <Text style={styles.subtitle}>SafeSpace Emergency Routing Subsystem</Text>
 
-      <Text style={styles.subtitle}>
-        SafeSpace Emergency Assistance
-      </Text>
-
-      {/* Development Notice */}
-      <View style={styles.warningBox}>
-        <Text style={styles.warningText}>
-          DEVELOPMENT PREVIEW: SOS alerts and rescue
-          notifications are not yet connected.
+      {/* Backend Health Banner */}
+      <View
+        style={[
+          styles.warningBox,
+          backendOnline === true && { backgroundColor: '#E8F5E9', borderColor: '#4CAF50' },
+          backendOnline === false && { backgroundColor: '#FFEBEE', borderColor: '#F44336' },
+        ]}
+      >
+        <Text
+          style={[
+            styles.warningText,
+            backendOnline === true && { color: '#2E7D32' },
+            backendOnline === false && { color: '#C62828' },
+          ]}
+        >
+          {backendOnline === true
+            ? '● Backend Server Connected (Port 8080)'
+            : backendOnline === false
+            ? '▲ Backend Server Offline. Tap to Retry.'
+            : 'Connecting to backend...'}
         </Text>
       </View>
 
-      {/* Primary SOS Action */}
+      {/* Primary SOS Action Card */}
       <View style={styles.sosCard}>
         {!sosActive ? (
           <>
-            <Text style={styles.sectionTitle}>
-              Emergency SOS
-            </Text>
-
+            <Text style={styles.sectionTitle}>Emergency SOS</Text>
             <Text style={styles.description}>
-              Start an emergency test session.
-              GPS location will be requested automatically.
+              Press once to initiate an immediate emergency alert. GPS coordinates will be acquired concurrently.
             </Text>
 
             <Pressable
-              style={styles.activateButton}
+              style={[styles.activateButton, isActivating && styles.disabledButton]}
               onPress={handleActivateSOS}
+              disabled={isActivating}
               accessibilityRole="button"
-              accessibilityLabel="Activate SOS test"
+              accessibilityLabel="Activate SOS"
             >
-              <Text style={styles.activateButtonText}>
-                ACTIVATE SOS
-              </Text>
-
-              <Text style={styles.activateButtonSubtext}>
-                Start emergency test
-              </Text>
+              {isActivating ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <>
+                  <Text style={styles.activateButtonText}>ACTIVATE SOS</Text>
+                  <Text style={styles.activateButtonSubtext}>Instant emergency alert</Text>
+                </>
+              )}
             </Pressable>
           </>
         ) : (
           <View style={styles.activeSection}>
-            <View style={styles.activeStatusBox}>
-              <Text style={styles.activeStatusText}>
-                SOS TEST ACTIVE
+            <View
+              style={[
+                styles.activeStatusBox,
+                isAcknowledged && { backgroundColor: '#E8F5E9', borderColor: '#2E7D32' },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.activeStatusText,
+                  isAcknowledged && { color: '#1B5E20' },
+                ]}
+              >
+                {isAcknowledged ? 'PATROL EN ROUTE' : 'SOS ACTIVE'} — {incidentId}
               </Text>
-
-              <Text style={styles.activeDescription}>
-                Local test session started.
-                No emergency alert has been sent.
+              <Text
+                style={[
+                  styles.activeDescription,
+                  isAcknowledged && { color: '#2E7D32', fontWeight: 'bold' },
+                ]}
+              >
+                Status: {incidentStatus}
               </Text>
+              {alertNotice && (
+                <Text
+                  style={[
+                    styles.activeDescription,
+                    { fontStyle: 'italic', marginTop: 4 },
+                    isAcknowledged && { color: '#1B5E20' },
+                  ]}
+                >
+                  {alertNotice}
+                </Text>
+              )}
             </View>
 
             <Text style={styles.activeHint}>
@@ -289,13 +419,9 @@ export default function SOSScreen() {
 
       {/* Always-Accessible Emergency Calling */}
       <View style={styles.callSection}>
-        <Text style={styles.sectionTitle}>
-          Emergency Call
-        </Text>
-
+        <Text style={styles.sectionTitle}>Emergency Call</Text>
         <Text style={styles.description}>
-          You can access the phone dialer at any time,
-          even if SOS or GPS is unavailable.
+          Access the phone dialer at any time, even without internet or GPS.
         </Text>
 
         <Pressable
@@ -304,304 +430,177 @@ export default function SOSScreen() {
           accessibilityRole="button"
           accessibilityLabel="Open emergency dialer for 999"
         >
-          <Text style={styles.callButtonText}>
-            Call Emergency Services — 999
-          </Text>
+          <Text style={styles.callButtonText}>Call Emergency Services — 999</Text>
         </Pressable>
 
         <Text style={styles.callNote}>
-          Opens the Android dialer. You must confirm
-          the call in the phone app.
+          Prefills 999 in your phone dialer. Cellular voice works independently of app servers.
         </Text>
       </View>
 
-      {/* Emergency Response Modes */}
-      <View style={styles.responseSection}>
-        <Text style={styles.sectionTitle}>
-          Emergency Response
-        </Text>
-
-        <Text style={styles.description}>
-          {sosActive
-            ? 'Choose the action most suitable for your situation.'
-            : 'Activate SOS to access the emergency response modes.'}
-        </Text>
-
-        <View style={styles.modeRow}>
-          {/* Escape Mode */}
-          <Pressable
-            style={[
-              styles.modeButton,
-              selectedMode === 'escape' &&
-                styles.modeButtonSelected,
-              !sosActive && styles.modeButtonDisabled,
-            ]}
-            onPress={() => handleSelectMode('escape')}
-            accessibilityRole="button"
-            accessibilityLabel="Escape Mode"
-            accessibilityState={{
-              disabled: !sosActive,
-              selected: selectedMode === 'escape',
-            }}
-          >
-            <Text style={styles.modeIcon}>
-              {'\u{1F6B6}'}
-            </Text>
-
-            <Text style={styles.modeTitle}>
-              ESCAPE
-            </Text>
-
-            <Text style={styles.modeDescriptionCentered}>
-              Find a safe place
-            </Text>
-          </Pressable>
-
-          {/* Hide & Rescue Mode */}
-          <Pressable
-            style={[
-              styles.modeButton,
-              selectedMode === 'hide' &&
-                styles.modeButtonSelected,
-              !sosActive && styles.modeButtonDisabled,
-            ]}
-            onPress={() => handleSelectMode('hide')}
-            accessibilityRole="button"
-            accessibilityLabel="Hide and Rescue Mode"
-            accessibilityState={{
-              disabled: !sosActive,
-              selected: selectedMode === 'hide',
-            }}
-          >
-            <Text style={styles.modeIcon}>
-              {'\u{1F6E1}\uFE0F'}
-            </Text>
-
-            <Text style={styles.modeTitle}>
-              HIDE & RESCUE
-            </Text>
-
-            <Text style={styles.modeDescriptionCentered}>
-              Stay and seek help
-            </Text>
-          </Pressable>
-        </View>
-
-        {/* Escape Mode Details */}
-        {selectedMode === 'escape' && sosActive && (
-          <View style={styles.selectedModeBox}>
-            <Text style={styles.selectedModeTitle}>
-              Escape Mode Selected
-            </Text>
-
-            <Text style={styles.modeDescription}>
-              Safe-zone navigation is the next
-              feature to be implemented.
-            </Text>
-
-            <Text style={styles.modeDescription}>
-              No navigation has started yet.
-            </Text>
-          </View>
-        )}
-
-        {/* Hide & Rescue Details */}
-        {selectedMode === 'hide' && sosActive && (
-          <View style={styles.selectedModeBox}>
-            <Text style={styles.selectedModeTitle}>
-              Hide & Rescue Mode Selected
-            </Text>
-
-            {location ? (
-              <>
-                <Text style={styles.coordinateLabel}>
-                  Your Latitude
-                </Text>
-
-                <Text style={styles.coordinateValue}>
-                  {location.latitude.toFixed(6)}
-                </Text>
-
-                <Text style={styles.coordinateLabel}>
-                  Your Longitude
-                </Text>
-
-                <Text style={styles.coordinateValue}>
-                  {location.longitude.toFixed(6)}
-                </Text>
-              </>
-            ) : (
-              <Text style={styles.modeDescription}>
-                GPS location is unavailable.
-                You can try refreshing it below.
-              </Text>
-            )}
-
-            <Text style={styles.rescueWarning}>
-              No rescue notification or live
-              location tracking is active.
-              Campus security has not been notified.
-            </Text>
-          </View>
-        )}
-      </View>
-
-      {/* Compact GPS Section */}
-      <View style={styles.locationCard}>
-        <Pressable
-          style={styles.gpsHeader}
-          onPress={() => setShowGPSDetails(!showGPSDetails)}
-          accessibilityRole="button"
-          accessibilityLabel="Toggle GPS location details"
-        >
-          <View style={styles.gpsHeaderText}>
-            <Text style={styles.gpsTitle}>
-              GPS Location
-            </Text>
-
-            <Text style={styles.gpsStatus}>
-              {loading
-                ? 'Getting location...'
-                : location
-                  ? 'Location available'
-                  : 'Location unavailable'}
-            </Text>
-          </View>
-
-          <Text style={styles.expandText}>
-            {showGPSDetails ? 'Hide ▲' : 'Details ▼'}
+      {/* Emergency Response Modes (Only when SOS is active) */}
+      {sosActive && (
+        <View style={styles.responseSection}>
+          <Text style={styles.sectionTitle}>Emergency Response Modes</Text>
+          <Text style={styles.description}>
+            Choose the action most suitable for your current emergency situation.
           </Text>
-        </Pressable>
 
-        {showGPSDetails && (
-          <View style={styles.gpsDetails}>
-            <Text style={styles.statusText}>
-              {message}
-            </Text>
-
-            {loading && (
-              <ActivityIndicator
-                size="large"
-                color="#247D78"
-                style={styles.loader}
-              />
-            )}
-
-            {location && (
-              <View style={styles.coordinatesBox}>
-                <Text style={styles.coordinateLabel}>
-                  Latitude
-                </Text>
-
-                <Text style={styles.coordinateValue}>
-                  {location.latitude.toFixed(6)}
-                </Text>
-
-                <Text style={styles.coordinateLabel}>
-                  Longitude
-                </Text>
-
-                <Text style={styles.coordinateValue}>
-                  {location.longitude.toFixed(6)}
-                </Text>
-
-                <Text style={styles.coordinateLabel}>
-                  Accuracy
-                </Text>
-
-                <Text style={styles.coordinateValue}>
-                  {location.accuracy !== null
-                    ? `± ${location.accuracy.toFixed(1)} metres`
-                    : 'Unavailable'}
-                </Text>
-
-                <Text style={styles.coordinateLabel}>
-                  Last Updated
-                </Text>
-
-                <Text style={styles.coordinateValue}>
-                  {new Date(
-                    location.timestamp
-                  ).toLocaleTimeString()}
-                </Text>
-              </View>
-            )}
-
+          <View style={styles.modeRow}>
+            {/* Escape Mode Button */}
             <Pressable
               style={[
-                styles.locationButton,
-                loading && styles.disabledButton,
+                styles.modeButton,
+                selectedMode === 'escape' && styles.modeButtonSelected,
               ]}
-              onPress={handleGetLocation}
-              disabled={loading}
+              onPress={() => handleSelectMode('escape')}
               accessibilityRole="button"
+              accessibilityLabel="Escape Mode"
             >
-              <Text style={styles.locationButtonText}>
-                {loading
-                  ? 'Getting Location...'
-                  : location
-                    ? 'Refresh My Location'
-                    : 'Get My Current Location'}
-              </Text>
+              <Text style={styles.modeIcon}>{'\u{1F6B6}'}</Text>
+              <Text style={styles.modeTitle}>ESCAPE</Text>
+              <Text style={styles.modeDescriptionCentered}>Find a safe place</Text>
+            </Pressable>
+
+            {/* Hide & Rescue Mode Button */}
+            <Pressable
+              style={[
+                styles.modeButton,
+                selectedMode === 'hide' && styles.modeButtonSelected,
+              ]}
+              onPress={() => handleSelectMode('hide')}
+              accessibilityRole="button"
+              accessibilityLabel="Hide and Rescue Mode"
+            >
+              <Text style={styles.modeIcon}>{'\u{1F6E1}\uFE0F'}</Text>
+              <Text style={styles.modeTitle}>HIDE & RESCUE</Text>
+              <Text style={styles.modeDescriptionCentered}>Stay and seek help</Text>
             </Pressable>
           </View>
-        )}
-      </View>
 
-      {/* End SOS Session */}
+          {/* Escape Mode View */}
+          {selectedMode === 'escape' && (
+            <EscapeModeView location={location} incidentId={incidentId} />
+          )}
+
+          {/* Hide & Rescue Mode Stealth View */}
+          {selectedMode === 'hide' && (
+            <HideRescueModeView
+              location={location}
+              incidentId={incidentId}
+              onRefreshLocation={() => handleGetLocation()}
+              loadingLocation={loadingLocation}
+            />
+          )}
+        </View>
+      )}
+
+      {/* Phase 0: Advance Trusted Contacts Enrolment */}
+      {!sosActive && (
+        <TrustedContactsView studentId={currentStudentId} />
+      )}
+
+      {/* Non-Emergency Safe Locations Directory (Scenario B) */}
+      {!sosActive && (
+        <View style={styles.sosCard}>
+          <Pressable
+            style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+            onPress={() => setShowDirectory(!showDirectory)}
+            accessibilityRole="button"
+          >
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <Text style={styles.sectionTitle}>📍 Safe Locations Directory</Text>
+              <Text style={[styles.description, { marginBottom: 0 }]}>
+                Browse verified campus safe zones (Non-emergency)
+              </Text>
+            </View>
+            <Text style={{ color: '#247D78', fontWeight: 'bold', fontSize: 13, flexShrink: 0 }}>
+              {showDirectory ? 'Hide ▲' : 'Browse ▼'}
+            </Text>
+          </Pressable>
+
+          {showDirectory && (
+            <SafeDirectoryView location={location} />
+          )}
+        </View>
+      )}
+
+      {/* Standard GPS Location Details */}
+      {selectedMode !== 'hide' && (
+        <View style={styles.locationCard}>
+          <Pressable
+            style={styles.gpsHeader}
+            onPress={() => setShowGPSDetails(!showGPSDetails)}
+            accessibilityRole="button"
+          >
+            <View style={styles.gpsHeaderText}>
+              <Text style={styles.gpsTitle}>GPS Location</Text>
+              <Text style={styles.gpsStatus}>
+                {loadingLocation
+                  ? 'Acquiring GPS...'
+                  : location
+                  ? 'Location synchronized'
+                  : 'No location yet'}
+              </Text>
+            </View>
+            <Text style={styles.expandText}>{showGPSDetails ? 'Hide ▲' : 'Details ▼'}</Text>
+          </Pressable>
+
+          {showGPSDetails && (
+            <View style={styles.gpsDetails}>
+              <Text style={styles.statusText}>{locationMessage}</Text>
+
+              {loadingLocation && (
+                <ActivityIndicator size="large" color="#247D78" style={styles.loader} />
+              )}
+
+              {location && (
+                <View style={styles.coordinatesBox}>
+                  <Text style={styles.coordinateLabel}>Latitude</Text>
+                  <Text style={styles.coordinateValue}>{location.latitude.toFixed(6)}</Text>
+                  <Text style={styles.coordinateLabel}>Longitude</Text>
+                  <Text style={styles.coordinateValue}>{location.longitude.toFixed(6)}</Text>
+                  <Text style={styles.coordinateLabel}>Accuracy</Text>
+                  <Text style={styles.coordinateValue}>
+                    {location.accuracy !== null ? `± ${location.accuracy.toFixed(1)} m` : 'Unavailable'}
+                  </Text>
+                  <Text style={styles.coordinateLabel}>Last Updated</Text>
+                  <Text style={styles.coordinateValue}>
+                    {new Date(location.timestamp).toLocaleTimeString()}
+                  </Text>
+                </View>
+              )}
+
+              <Pressable
+                style={[styles.locationButton, loadingLocation && styles.disabledButton]}
+                onPress={() => handleGetLocation()}
+                disabled={loadingLocation}
+                accessibilityRole="button"
+              >
+                <Text style={styles.locationButtonText}>
+                  {loadingLocation ? 'Getting Location...' : location ? 'Refresh My Location' : 'Get My Current Location'}
+                </Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* End SOS Session Action */}
       {sosActive && (
         <Pressable
           style={styles.stopButton}
           onPress={handleStopSOS}
           accessibilityRole="button"
-          accessibilityLabel="End SOS test session"
+          accessibilityLabel="End SOS Session"
         >
-          <Text style={styles.stopButtonText}>
-            End SOS Test Session
-          </Text>
+          <Text style={styles.stopButtonText}>End SOS Session</Text>
         </Pressable>
       )}
 
-      {/* Development Tools */}
-      <View style={styles.developerSection}>
-        <Pressable
-          onPress={() =>
-            setShowDeveloperTools(!showDeveloperTools)
-          }
-          accessibilityRole="button"
-        >
-          <Text style={styles.developerHeading}>
-            {showDeveloperTools
-              ? 'Hide Development Tools ▲'
-              : 'Development Tools ▼'}
-          </Text>
-        </Pressable>
-
-        {showDeveloperTools && (
-          <View style={styles.developerContent}>
-            <Text style={styles.developerDescription}>
-              Use this section for testing only.
-              Do not place real calls.
-            </Text>
-
-            <Pressable
-              style={styles.testCallButton}
-              onPress={handleTestDialer}
-              accessibilityRole="button"
-            >
-              <Text style={styles.callButtonText}>
-                Open Phone Dialer (Test)
-              </Text>
-            </Pressable>
-          </View>
-        )}
-      </View>
-
       {/* Footer */}
       <Text style={styles.footerText}>
-        SafeSpace development preview.
-        GPS data stays on this screen and is not
-        transmitted to emergency responders.
+        SafeSpace Emergency Routing Subsystem • Active Server Integration
       </Text>
     </ScrollView>
   );
