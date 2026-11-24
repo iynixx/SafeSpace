@@ -6,10 +6,18 @@ export const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F6F8F7',
     padding: 24,
-    paddingTop: 75,
+    paddingTop: 15,
     alignItems: 'center',
   },
 
+  logoImage: { //SafeSpace logo
+    width: 180,
+    height: 180,
+    alignSelf: 'center',
+    marginBottom: 4,
+  },
+
+  // SafeSpace Application Name
   logo: {
     fontSize: 34,
     fontWeight: 'bold',
@@ -19,18 +27,19 @@ export const styles = StyleSheet.create({
   subtitle: {
     fontSize: 17,
     color: '#247D78',
-    marginTop: 8,
+    marginTop: 6,
   },
 
   description: {
     fontSize: 14,
     color: '#72808A',
     textAlign: 'center',
-    marginTop: 18,
-    marginBottom: 28,
+    marginTop: 12,
+    marginBottom: 20,
     lineHeight: 22,
   },
 
+  // SOS Emergency Button
   sos: {
     backgroundColor: '#B54545',
     width: 110,
@@ -38,7 +47,7 @@ export const styles = StyleSheet.create({
     borderRadius: 55,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 30,
+    marginBottom: 20,
   },
 
   sosText: {
@@ -51,16 +60,17 @@ export const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     fontSize: 18,
     fontWeight: '600',
-    marginBottom: 16,
+    marginBottom: 12,
     color: '#172A3A',
   },
 
+  // Module Navigation Buttons
   button: {
     width: '100%',
     backgroundColor: '#247D78',
-    padding: 16,
+    padding: 14,
     borderRadius: 12,
-    marginBottom: 12,
+    marginBottom: 10,
     alignItems: 'center',
   },
 
@@ -70,10 +80,11 @@ export const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
+  // Development Warning
   note: {
     color: '#72808A',
     fontSize: 11,
-    marginTop: 12,
+    marginTop: 8,
     textAlign: 'center',
   },
 });
