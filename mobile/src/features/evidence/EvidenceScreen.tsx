@@ -3,6 +3,7 @@ import {
   RecordingPresets,
   setAudioModeAsync,
   useAudioPlayer,
+  useAudioPlayerStatus,
   useAudioRecorder,
 } from 'expo-audio';
 import {
@@ -16,6 +17,8 @@ import { VideoView, useVideoPlayer } from 'expo-video';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  GestureResponderEvent,
+  LayoutChangeEvent,
   Modal,
   ScrollView,
   Text,
@@ -40,8 +43,9 @@ const MAX_DURATION_SEC = 900; // 15 minutes per SafeSpace specification
 type EvidenceTopTab = 'capture' | 'activity';
 
 function formatSeconds(totalSeconds: number): string {
-  const mins = Math.floor(totalSeconds / 60);
-  const secs = totalSeconds % 60;
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safeSeconds / 60);
+  const secs = safeSeconds % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
@@ -61,12 +65,15 @@ export default function EvidenceScreen() {
   const [selectedItem, setSelectedItem] = useState<EvidenceRecord | null>(null);
   const [isCameraReady, setIsCameraReady] = useState<boolean>(false);
   const [cameraFacing, setCameraFacing] = useState<'front' | 'back'>('back');
+  const [audioTrackWidth, setAudioTrackWidth] = useState<number>(0);
+  const [loadedAudioId, setLoadedAudioId] = useState<string | null>(null);
 
   // Real hardware permissions, recorders, and in-app audio/video players
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const audioPlayer = useAudioPlayer(null);
+  const audioStatus = useAudioPlayerStatus(audioPlayer);
   const videoPlayer = useVideoPlayer(
     selectedItem?.mediaType === 'video' ? selectedItem.fileUri : null,
     (player) => {
@@ -76,6 +83,7 @@ export default function EvidenceScreen() {
   const cameraRef = useRef<CameraView | null>(null);
   const stopReasonRef = useRef<'manual' | 'auto'>('manual');
   const elapsedRef = useRef<number>(0);
+  const pendingAutoStartVideoRef = useRef<boolean>(false);
 
   const isRecording = recorderState === 'RECORDING';
   const hasMic = Boolean(micPermission?.granted);
@@ -90,6 +98,16 @@ export default function EvidenceScreen() {
     })();
   }, []);
 
+  // Preload selected audio file into audioPlayer so duration & progress bar are immediately ready
+  useEffect(() => {
+    if (selectedItem?.mediaType === 'audio') {
+      audioPlayer.replace({ uri: selectedItem.fileUri });
+      setLoadedAudioId(selectedItem.id);
+    } else {
+      setLoadedAudioId(null);
+    }
+  }, [selectedItem?.id, selectedItem?.mediaType, selectedItem?.fileUri]);
+
   // Keep elapsedRef in sync so async video recording resolves with exact duration
   useEffect(() => {
     elapsedRef.current = elapsedSec;
@@ -100,6 +118,7 @@ export default function EvidenceScreen() {
     if (selectedMediaType !== 'video' || activeTab !== 'capture') {
       setIsCameraReady(false);
       setCameraFacing('back');
+      pendingAutoStartVideoRef.current = false;
     }
   }, [selectedMediaType, activeTab]);
 
@@ -154,6 +173,10 @@ export default function EvidenceScreen() {
         );
         return false;
       }
+    }
+
+    if (recorderState === 'PERMISSION_REQUIRED') {
+      setRecorderState('IDLE');
     }
 
     return true;
@@ -263,12 +286,50 @@ export default function EvidenceScreen() {
     }
   };
 
+  const startVideoCaptureSession = async () => {
+    if (!cameraRef.current) return;
+    try {
+      stopReasonRef.current = 'manual';
+      setElapsedSec(0);
+      elapsedRef.current = 0;
+
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+      });
+      setRecorderState('RECORDING');
+
+      const videoResult = await cameraRef.current.recordAsync({
+        maxDuration: MAX_DURATION_SEC,
+      });
+      const reachedLimit = elapsedRef.current >= MAX_DURATION_SEC - 30;
+      const isAuto =
+        (stopReasonRef.current as 'manual' | 'auto') === 'auto' || reachedLimit;
+      const finalDuration = isAuto ? MAX_DURATION_SEC : elapsedRef.current;
+      await finalizeCapturedFile(videoResult?.uri, finalDuration, isAuto);
+    } catch (error) {
+      setRecorderState('RETRYABLE_FAILURE');
+      setElapsedSec(0);
+      Alert.alert('Recording Failed', `Could not start capture: ${String(error)}`);
+    }
+  };
+
+  const handleCameraReady = () => {
+    setIsCameraReady(true);
+    if (pendingAutoStartVideoRef.current) {
+      pendingAutoStartVideoRef.current = false;
+      setTimeout(() => {
+        startVideoCaptureSession();
+      }, 150);
+    }
+  };
+
   const handleSelectTopTab = (tab: EvidenceTopTab) => {
     if (isRecording) return;
     setActiveTab(tab);
   };
 
-  // Request camera/mic permissions first and release audio lock before mounting CameraView
+  // Switch to Video Capture without popping up OS prompts prematurely (consistent with Audio Capture)
   const handleSelectVideoMode = async () => {
     if (isRecording) return;
     try {
@@ -280,7 +341,6 @@ export default function EvidenceScreen() {
       // Ignore if audio mode was not previously locked
     }
 
-    await ensurePermissions('video');
     setIsCameraReady(false);
     setCameraFacing('back');
     setSelectedMediaType('video');
@@ -304,28 +364,15 @@ export default function EvidenceScreen() {
         audioRecorder.record();
         setRecorderState('RECORDING');
       } else {
+        // If CameraView just mounted after granting permission, auto-start as soon as onCameraReady fires
         if (!cameraRef.current || !isCameraReady) {
-          Alert.alert(
-            'Camera Initializing',
-            'Please wait until the camera preview is ready before starting video capture.'
-          );
+          pendingAutoStartVideoRef.current = true;
           return;
         }
-        await setAudioModeAsync({
-          allowsRecording: false,
-          playsInSilentMode: true,
-        });
-        setRecorderState('RECORDING');
-        const videoResult = await cameraRef.current.recordAsync({
-          maxDuration: MAX_DURATION_SEC,
-        });
-        const reachedLimit = elapsedRef.current >= MAX_DURATION_SEC - 30;
-        const isAuto =
-          (stopReasonRef.current as 'manual' | 'auto') === 'auto' || reachedLimit;
-        const finalDuration = isAuto ? MAX_DURATION_SEC : elapsedRef.current;
-        await finalizeCapturedFile(videoResult?.uri, finalDuration, isAuto);
+        await startVideoCaptureSession();
       }
     } catch (error) {
+      pendingAutoStartVideoRef.current = false;
       setRecorderState('RETRYABLE_FAILURE');
       setElapsedSec(0);
       Alert.alert('Recording Failed', `Could not start capture: ${String(error)}`);
@@ -382,12 +429,12 @@ export default function EvidenceScreen() {
   };
 
   const handleFlipCamera = () => {
-    if (isRecording) return;
+    if (isRecording || !hasCam) return;
     setIsCameraReady(false);
     setCameraFacing((prev) => (prev === 'back' ? 'front' : 'back'));
   };
 
-  const handlePlayMedia = async (item: EvidenceRecord) => {
+  const handleTogglePlayMedia = async (item: EvidenceRecord) => {
     try {
       await setAudioModeAsync({
         allowsRecording: false,
@@ -395,15 +442,41 @@ export default function EvidenceScreen() {
       });
 
       if (item.mediaType === 'audio') {
-        audioPlayer.replace({ uri: item.fileUri });
-        audioPlayer.seekTo(0);
-        audioPlayer.play();
+        if (loadedAudioId !== item.id) {
+          audioPlayer.replace({ uri: item.fileUri });
+          setLoadedAudioId(item.id);
+        }
+
+        if (audioStatus.playing) {
+          audioPlayer.pause();
+        } else {
+          const totalDur = audioStatus.duration || item.durationSec;
+          if (totalDur > 0 && audioStatus.currentTime >= totalDur - 0.15) {
+            audioPlayer.seekTo(0);
+          }
+          audioPlayer.play();
+        }
       } else {
         videoPlayer.replay();
       }
     } catch (error) {
       Alert.alert('Playback Error', `Could not play media file: ${String(error)}`);
     }
+  };
+
+  const handleAudioTrackLayout = (event: LayoutChangeEvent) => {
+    setAudioTrackWidth(event.nativeEvent.layout.width);
+  };
+
+  const handleSeekAudio = (event: GestureResponderEvent, item: EvidenceRecord) => {
+    if (audioTrackWidth <= 0) return;
+    const totalDur = audioStatus.duration > 0 ? audioStatus.duration : item.durationSec;
+    if (totalDur <= 0) return;
+
+    const touchX = Math.max(0, Math.min(event.nativeEvent.locationX, audioTrackWidth));
+    const ratio = touchX / audioTrackWidth;
+    const targetSec = ratio * totalDur;
+    audioPlayer.seekTo(targetSec);
   };
 
   const handleRetryDatabaseSync = async (item: EvidenceRecord) => {
@@ -460,6 +533,20 @@ export default function EvidenceScreen() {
   };
 
   const remainingSec = Math.max(MAX_DURATION_SEC - elapsedSec, 0);
+
+  // Compute live audio playback progress percentage
+  const activeAudioDuration =
+    selectedItem?.mediaType === 'audio'
+      ? audioStatus.duration > 0
+        ? audioStatus.duration
+        : selectedItem.durationSec
+      : 0;
+  const activeAudioCurrent =
+    selectedItem?.mediaType === 'audio' ? audioStatus.currentTime || 0 : 0;
+  const audioProgressPercent =
+    activeAudioDuration > 0
+      ? Math.min(100, Math.max(0, (activeAudioCurrent / activeAudioDuration) * 100))
+      : 0;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -567,9 +654,9 @@ export default function EvidenceScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Live OS Permission Status */}
+            {/* Live OS Permission Status (Read-only once Granted; tappable only when Not Granted) */}
             <TouchableOpacity
-              disabled={isRecording}
+              disabled={isRecording || isPermissionReady}
               style={styles.permissionRow}
               onPress={() => ensurePermissions(selectedMediaType)}
             >
@@ -585,29 +672,34 @@ export default function EvidenceScreen() {
               </Text>
             </TouchableOpacity>
 
-            {/* Live Camera Preview when Video Capture is selected */}
+            {/* Live Camera Preview mounted only after camera permission is granted */}
             {selectedMediaType === 'video' && (
               <View style={styles.cameraContainer}>
-                <CameraView
-                  ref={cameraRef}
-                  style={styles.cameraPreview}
-                  facing={cameraFacing}
-                  mode="video"
-                  videoQuality="480p"
-                  onCameraReady={() => setIsCameraReady(true)}
-                  onMountError={(e) => {
-                    setIsCameraReady(false);
-                    Alert.alert('Camera Error', e.message);
-                  }}
-                />
+                {hasCam ? (
+                  <CameraView
+                    ref={cameraRef}
+                    style={styles.cameraPreview}
+                    facing={cameraFacing}
+                    mode="video"
+                    videoQuality="480p"
+                    onCameraReady={handleCameraReady}
+                    onMountError={(e) => {
+                      setIsCameraReady(false);
+                      pendingAutoStartVideoRef.current = false;
+                      Alert.alert('Camera Error', e.message);
+                    }}
+                  />
+                ) : null}
                 <TouchableOpacity
-                  disabled={isRecording}
+                  disabled={isRecording || !hasCam}
                   style={styles.cameraOverlayTag}
                   onPress={handleFlipCamera}
                 >
                   <Text style={styles.cameraOverlayText}>
                     {isRecording
                       ? `REC • ${cameraFacing.toUpperCase()} CAMERA`
+                      : !hasCam
+                      ? 'GRANT CAMERA PERMISSION TO PREVIEW'
                       : isCameraReady
                       ? `CAMERA READY (${cameraFacing.toUpperCase()} - TAP TO FLIP)`
                       : `INITIALIZING ${cameraFacing.toUpperCase()} CAMERA...`}
@@ -726,7 +818,7 @@ export default function EvidenceScreen() {
                 <Text style={styles.modalTitle}>Evidence Playback & Details</Text>
 
                 {/* In-App Video Player when inspecting a Video recording */}
-                {selectedItem.mediaType === 'video' && (
+                {selectedItem.mediaType === 'video' ? (
                   <View style={styles.videoPlaybackBox}>
                     <VideoView
                       style={styles.videoPlaybackPlayer}
@@ -734,6 +826,41 @@ export default function EvidenceScreen() {
                       nativeControls
                       contentFit="contain"
                     />
+                  </View>
+                ) : (
+                  /* Interactive Audio Progress & Scrub Bar when inspecting an Audio recording */
+                  <View style={styles.audioPlaybackBox}>
+                    <View
+                      style={styles.audioProgressTrack}
+                      onLayout={handleAudioTrackLayout}
+                      onStartShouldSetResponder={() => true}
+                      onMoveShouldSetResponder={() => true}
+                      onResponderGrant={(e) => handleSeekAudio(e, selectedItem)}
+                      onResponderMove={(e) => handleSeekAudio(e, selectedItem)}
+                    >
+                      <View style={styles.audioProgressRail}>
+                        <View
+                          style={[
+                            styles.audioProgressFill,
+                            { width: `${audioProgressPercent}%` },
+                          ]}
+                        />
+                        <View
+                          style={[
+                            styles.audioProgressThumb,
+                            { left: `${audioProgressPercent}%` },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                    <View style={styles.audioTimeRow}>
+                      <Text style={styles.audioTimeText}>
+                        {formatSeconds(activeAudioCurrent)}
+                      </Text>
+                      <Text style={styles.audioTimeText}>
+                        {formatSeconds(activeAudioDuration)}
+                      </Text>
+                    </View>
                   </View>
                 )}
 
@@ -766,11 +893,13 @@ export default function EvidenceScreen() {
                 <View style={styles.modalActions}>
                   <TouchableOpacity
                     style={styles.playBtn}
-                    onPress={() => handlePlayMedia(selectedItem)}
+                    onPress={() => handleTogglePlayMedia(selectedItem)}
                   >
                     <Text style={styles.playBtnText}>
                       {selectedItem.mediaType === 'audio'
-                        ? 'Play Recorded Audio'
+                        ? audioStatus.playing
+                          ? 'Pause Audio'
+                          : 'Play Recorded Audio'
                         : 'Replay Recorded Video'}
                     </Text>
                   </TouchableOpacity>

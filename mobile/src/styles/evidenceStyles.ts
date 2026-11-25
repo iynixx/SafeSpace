@@ -324,6 +324,52 @@ export const evidenceStyles = StyleSheet.create({
   videoPlaybackPlayer: {
     flex: 1,
   },
+  audioPlaybackBox: {
+    backgroundColor: '#F7F9F7',
+    borderRadius: 10,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E7ECE9',
+    marginBottom: 14,
+  },
+  audioProgressTrack: {
+    height: 24,
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  audioProgressRail: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#CBD5D0',
+    overflow: 'visible',
+  },
+  audioProgressFill: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#267D78',
+  },
+  audioProgressThumb: {
+    position: 'absolute',
+    top: -5,
+    marginLeft: -8,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#1D3442',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  audioTimeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  audioTimeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#4A5D68',
+    fontVariant: ['tabular-nums'],
+  },
   detailRow: {
     fontSize: 14,
     color: '#1D3442',
