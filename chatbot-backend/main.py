@@ -1,0 +1,88 @@
+import os
+import traceback
+from typing import Literal, Optional
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from google import genai
+from google.genai import types
+from pydantic import BaseModel, Field
+
+load_dotenv()
+
+app = FastAPI(title="SafeSpace NLP Triage Engine")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+api_key = os.getenv("GEMINI_API_KEY", "").strip()
+client = genai.Client(api_key=api_key)
+
+
+class TriageRequest(BaseModel):
+    studentId: str = "USR-STUDENT-01"
+    message: str
+
+
+class TriageAssessmentSchema(BaseModel):
+    urgencyLevel: int = Field(..., ge=1, le=5, description="Risk level from 1 (low) to 5 (critical emergency)")
+    riskLabel: str = Field(..., description="Short uppercase label e.g. LOW RISK, EMOTIONAL DISTRESS, MODERATE RISK, HIGH RISK, CRITICAL THREAT")
+    detectedCategory: str = Field(..., description="Brief category of the issue")
+    botReply: str = Field(..., description="Empathetic, calm, concise 2-3 sentence first-responder reply")
+    actionType: Literal["COUNSELING_SUPPORT", "EVIDENCE_CAPTURE", "INCIDENT_REPORT", "SOS_EMERGENCY"]
+    actionTitle: str
+    actionDescription: str
+    primaryButtonLabel: str
+    targetRoute: Optional[str] = Field(default=None, description="Must be '/sos', '/evidence', '/reports', or null")
+    helplineNumber: Optional[str] = Field(default=None, description="Phone number like '999' or '03-76272929', or null")
+
+
+SYSTEM_PROMPT = """
+You are SafeSpace's 24/7 confidential campus safety first responder for university students in Malaysia (USM).
+Analyze the student's message and classify urgency from 1 to 5:
+- Level 5 (CRITICAL THREAT): Immediate physical danger, weapons, assault, trapped, or self-harm/suicide -> actionType="SOS_EMERGENCY", targetRoute="/sos", helplineNumber="999".
+- Level 4 (HIGH RISK): Being followed/stalked, active threats, coercion, unsafe walking alone -> actionType="SOS_EMERGENCY", targetRoute="/sos", helplineNumber=null.
+- Level 3 (MODERATE RISK): Bullying, cyberbullying, verbal harassment, blackmail needing proof -> actionType="EVIDENCE_CAPTURE", targetRoute="/evidence", helplineNumber=null.
+- Level 2 (EMOTIONAL DISTRESS): Anxiety, stress, panic, loneliness without physical threat -> actionType="COUNSELING_SUPPORT", targetRoute=null, helplineNumber="03-76272929".
+- Level 1 (LOW RISK): General safety questions or guidance -> actionType="INCIDENT_REPORT", targetRoute="/reports", helplineNumber=null.
+Respond warmly, clearly, and without judgment.
+"""
+
+CANDIDATE_MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok", "keyLoaded": bool(api_key)}
+
+
+@app.post("/api/chatbot/triage", response_model=TriageAssessmentSchema)
+async def triage_message(payload: TriageRequest):
+    if not payload.message.strip():
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+
+    last_error = None
+    for model_name in CANDIDATE_MODELS:
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=payload.message,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_PROMPT,
+                    response_mime_type="application/json",
+                    response_schema=TriageAssessmentSchema,
+                    temperature=0.3,
+                ),
+            )
+            return TriageAssessmentSchema.model_validate_json(response.text)
+        except Exception as e:
+            last_error = e
+            print(f"[Model {model_name} failed]: {e}")
+            traceback.print_exc()
+
+    raise HTTPException(status_code=500, detail=f"Gemini triage error: {str(last_error)}")

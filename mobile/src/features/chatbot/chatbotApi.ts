@@ -15,7 +15,7 @@ export async function evaluateDistressMessage(
 ): Promise<TriageResponse> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
 
     const response = await fetch(`${CHATBOT_API_BASE_URL}/triage`, {
       method: 'POST',
