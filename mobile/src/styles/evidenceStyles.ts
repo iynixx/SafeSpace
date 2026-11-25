@@ -9,26 +9,12 @@ export const evidenceStyles = StyleSheet.create({
     padding: 18,
     paddingBottom: 36,
   },
-  header: {
-    marginBottom: 14,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#1D3442',
-    marginBottom: 4,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#4A5D68',
-    lineHeight: 20,
-  },
   topTabRow: {
     flexDirection: 'row',
     backgroundColor: '#E7ECE9',
     borderRadius: 10,
     padding: 4,
-    marginBottom: 16,
+    marginBottom: 12,
     gap: 6,
   },
   topTabBtn: {
@@ -47,6 +33,12 @@ export const evidenceStyles = StyleSheet.create({
   },
   topTabTextActive: {
     color: '#FFFFFF',
+  },
+  tabDescription: {
+    fontSize: 13,
+    color: '#4A5D68',
+    lineHeight: 19,
+    marginBottom: 14,
   },
   card: {
     backgroundColor: '#FFFFFF',
@@ -220,14 +212,6 @@ export const evidenceStyles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  vaultHeader: {
-    marginBottom: 12,
-  },
-  vaultHint: {
-    fontSize: 13,
-    color: '#4A5D68',
-    marginTop: 2,
-  },
   emptyVaultCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 10,
@@ -301,12 +285,16 @@ export const evidenceStyles = StyleSheet.create({
     backgroundColor: 'rgba(29, 52, 66, 0.55)',
     justifyContent: 'flex-end',
   },
-  modalContent: {
+  modalCardWrapper: {
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    maxHeight: '85%',
+    width: '100%',
+  },
+  modalContent: {
     padding: 20,
-    maxHeight: '88%',
+    paddingBottom: 28,
   },
   modalTitle: {
     fontSize: 20,

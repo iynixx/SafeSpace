@@ -364,7 +364,6 @@ export default function EvidenceScreen() {
         audioRecorder.record();
         setRecorderState('RECORDING');
       } else {
-        // If CameraView just mounted after granting permission, auto-start as soon as onCameraReady fires
         if (!cameraRef.current || !isCameraReady) {
           pendingAutoStartVideoRef.current = true;
           return;
@@ -551,15 +550,6 @@ export default function EvidenceScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.container}>
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.title}>Smart Evidence Capture</Text>
-          <Text style={styles.subtitle}>
-            Hardware audio/video recording with 15-minute auto-lock, local My Activity storage,
-            and SHA-256 integrity verification.
-          </Text>
-        </View>
-
         {/* Top Navigation Tabs: Evidence Capture | My Activity */}
         <View style={styles.topTabRow}>
           <TouchableOpacity
@@ -602,153 +592,156 @@ export default function EvidenceScreen() {
         </View>
 
         {activeTab === 'capture' ? (
-          /* Tab 1: Recording Hub */
-          <View style={styles.card}>
-            <View style={styles.cardHeaderRow}>
-              <Text style={styles.sectionTitle}>Recording Hub</Text>
-              <View style={[styles.badge, isRecording ? styles.badgeRecording : styles.badgeIdle]}>
-                <Text style={[styles.badgeText, isRecording && styles.badgeTextRecording]}>
-                  {recorderState}
-                </Text>
+          /* Tab 1: Evidence Capture */
+          <View>
+            <Text style={styles.tabDescription}>
+              Record audio or video with SHA-256 verification and automatic 15-minute lock.
+            </Text>
+
+            <View style={styles.card}>
+              <View style={styles.cardHeaderRow}>
+                <Text style={styles.sectionTitle}>Recording Hub</Text>
+                <View style={[styles.badge, isRecording ? styles.badgeRecording : styles.badgeIdle]}>
+                  <Text style={[styles.badgeText, isRecording && styles.badgeTextRecording]}>
+                    {recorderState}
+                  </Text>
+                </View>
               </View>
-            </View>
 
-            {/* Media Type Selector */}
-            <View style={styles.toggleRow}>
-              <TouchableOpacity
-                disabled={isRecording}
-                style={[
-                  styles.toggleBtn,
-                  selectedMediaType === 'audio' && styles.toggleBtnActive,
-                  isRecording && styles.disabledOpacity,
-                ]}
-                onPress={() => setSelectedMediaType('audio')}
-              >
-                <Text
-                  style={[
-                    styles.toggleBtnText,
-                    selectedMediaType === 'audio' && styles.toggleBtnTextActive,
-                  ]}
-                >
-                  Audio Capture
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                disabled={isRecording}
-                style={[
-                  styles.toggleBtn,
-                  selectedMediaType === 'video' && styles.toggleBtnActive,
-                  isRecording && styles.disabledOpacity,
-                ]}
-                onPress={handleSelectVideoMode}
-              >
-                <Text
-                  style={[
-                    styles.toggleBtnText,
-                    selectedMediaType === 'video' && styles.toggleBtnTextActive,
-                  ]}
-                >
-                  Video Capture
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Live OS Permission Status (Read-only once Granted; tappable only when Not Granted) */}
-            <TouchableOpacity
-              disabled={isRecording || isPermissionReady}
-              style={styles.permissionRow}
-              onPress={() => ensurePermissions(selectedMediaType)}
-            >
-              <Text style={styles.permissionLabel}>
-                {selectedMediaType === 'audio' ? 'Microphone' : 'Camera & Mic'} OS Permission:{' '}
-                <Text
-                  style={
-                    isPermissionReady ? styles.permissionGrantedText : styles.permissionDeniedText
-                  }
-                >
-                  {isPermissionReady ? 'Granted' : 'Not Granted (Tap to Request)'}
-                </Text>
-              </Text>
-            </TouchableOpacity>
-
-            {/* Live Camera Preview mounted only after camera permission is granted */}
-            {selectedMediaType === 'video' && (
-              <View style={styles.cameraContainer}>
-                {hasCam ? (
-                  <CameraView
-                    ref={cameraRef}
-                    style={styles.cameraPreview}
-                    facing={cameraFacing}
-                    mode="video"
-                    videoQuality="480p"
-                    onCameraReady={handleCameraReady}
-                    onMountError={(e) => {
-                      setIsCameraReady(false);
-                      pendingAutoStartVideoRef.current = false;
-                      Alert.alert('Camera Error', e.message);
-                    }}
-                  />
-                ) : null}
+              {/* Media Type Selector */}
+              <View style={styles.toggleRow}>
                 <TouchableOpacity
-                  disabled={isRecording || !hasCam}
-                  style={styles.cameraOverlayTag}
-                  onPress={handleFlipCamera}
+                  disabled={isRecording}
+                  style={[
+                    styles.toggleBtn,
+                    selectedMediaType === 'audio' && styles.toggleBtnActive,
+                    isRecording && styles.disabledOpacity,
+                  ]}
+                  onPress={() => setSelectedMediaType('audio')}
                 >
-                  <Text style={styles.cameraOverlayText}>
-                    {isRecording
-                      ? `REC • ${cameraFacing.toUpperCase()} CAMERA`
-                      : !hasCam
-                      ? 'GRANT CAMERA PERMISSION TO PREVIEW'
-                      : isCameraReady
-                      ? `CAMERA READY (${cameraFacing.toUpperCase()} - TAP TO FLIP)`
-                      : `INITIALIZING ${cameraFacing.toUpperCase()} CAMERA...`}
+                  <Text
+                    style={[
+                      styles.toggleBtnText,
+                      selectedMediaType === 'audio' && styles.toggleBtnTextActive,
+                    ]}
+                  >
+                    Audio Capture
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  disabled={isRecording}
+                  style={[
+                    styles.toggleBtn,
+                    selectedMediaType === 'video' && styles.toggleBtnActive,
+                    isRecording && styles.disabledOpacity,
+                  ]}
+                  onPress={handleSelectVideoMode}
+                >
+                  <Text
+                    style={[
+                      styles.toggleBtnText,
+                      selectedMediaType === 'video' && styles.toggleBtnTextActive,
+                    ]}
+                  >
+                    Video Capture
                   </Text>
                 </TouchableOpacity>
               </View>
-            )}
 
-            {/* Timer Display */}
-            <View style={styles.timerBox}>
-              <Text style={styles.timerMain}>{formatSeconds(elapsedSec)}</Text>
-              <Text style={styles.timerSub}>
-                Remaining before 15-min auto-lock: {formatSeconds(remainingSec)}
-              </Text>
-              {isRecording && selectedMediaType === 'audio' && (
-                <Text style={styles.foregroundNotice}>
-                  Active microphone capture — saving to local My Activity storage.
-                </Text>
-              )}
-            </View>
-
-            {/* Start / Stop Controls */}
-            {!isRecording ? (
-              <TouchableOpacity style={styles.startButton} onPress={handleStartRecording}>
-                <Text style={styles.startButtonText}>
-                  Start {selectedMediaType === 'audio' ? 'Audio' : 'Video'} Recording
+              {/* Live OS Permission Status (Read-only once Granted; tappable only when Not Granted) */}
+              <TouchableOpacity
+                disabled={isRecording || isPermissionReady}
+                style={styles.permissionRow}
+                onPress={() => ensurePermissions(selectedMediaType)}
+              >
+                <Text style={styles.permissionLabel}>
+                  {selectedMediaType === 'audio' ? 'Microphone' : 'Camera & Mic'} OS Permission:{' '}
+                  <Text
+                    style={
+                      isPermissionReady ? styles.permissionGrantedText : styles.permissionDeniedText
+                    }
+                  >
+                    {isPermissionReady ? 'Granted' : 'Not Granted (Tap to Request)'}
+                  </Text>
                 </Text>
               </TouchableOpacity>
-            ) : (
-              <View style={styles.activeControls}>
-                <TouchableOpacity style={styles.stopButton} onPress={handleManualStop}>
-                  <Text style={styles.stopButtonText}>Stop & Save Draft</Text>
-                </TouchableOpacity>
 
-                <TouchableOpacity style={styles.simButton} onPress={handleSimulate15MinLimit}>
-                  <Text style={styles.simButtonText}>Test 14:58 → 15:00 Auto-Stop</Text>
-                </TouchableOpacity>
+              {/* Live Camera Preview mounted only after camera permission is granted */}
+              {selectedMediaType === 'video' && (
+                <View style={styles.cameraContainer}>
+                  {hasCam ? (
+                    <CameraView
+                      ref={cameraRef}
+                      style={styles.cameraPreview}
+                      facing={cameraFacing}
+                      mode="video"
+                      videoQuality="480p"
+                      onCameraReady={handleCameraReady}
+                      onMountError={(e) => {
+                        setIsCameraReady(false);
+                        pendingAutoStartVideoRef.current = false;
+                        Alert.alert('Camera Error', e.message);
+                      }}
+                    />
+                  ) : null}
+                  <TouchableOpacity
+                    disabled={isRecording || !hasCam}
+                    style={styles.cameraOverlayTag}
+                    onPress={handleFlipCamera}
+                  >
+                    <Text style={styles.cameraOverlayText}>
+                      {isRecording
+                        ? `REC • ${cameraFacing.toUpperCase()} CAMERA`
+                        : !hasCam
+                        ? 'GRANT CAMERA PERMISSION TO PREVIEW'
+                        : isCameraReady
+                        ? `CAMERA READY (${cameraFacing.toUpperCase()} - TAP TO FLIP)`
+                        : `INITIALIZING ${cameraFacing.toUpperCase()} CAMERA...`}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {/* Timer Display */}
+              <View style={styles.timerBox}>
+                <Text style={styles.timerMain}>{formatSeconds(elapsedSec)}</Text>
+                <Text style={styles.timerSub}>
+                  Remaining before 15-min auto-lock: {formatSeconds(remainingSec)}
+                </Text>
+                {isRecording && selectedMediaType === 'audio' && (
+                  <Text style={styles.foregroundNotice}>
+                    Active microphone capture — saving to local My Activity storage.
+                  </Text>
+                )}
               </View>
-            )}
+
+              {/* Start / Stop Controls */}
+              {!isRecording ? (
+                <TouchableOpacity style={styles.startButton} onPress={handleStartRecording}>
+                  <Text style={styles.startButtonText}>
+                    Start {selectedMediaType === 'audio' ? 'Audio' : 'Video'} Recording
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.activeControls}>
+                  <TouchableOpacity style={styles.stopButton} onPress={handleManualStop}>
+                    <Text style={styles.stopButtonText}>Stop & Save Draft</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity style={styles.simButton} onPress={handleSimulate15MinLimit}>
+                    <Text style={styles.simButtonText}>Test 14:58 → 15:00 Auto-Stop</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
           </View>
         ) : (
           /* Tab 2: My Activity */
           <View>
-            <View style={styles.vaultHeader}>
-              <Text style={styles.sectionTitle}>My Activity</Text>
-              <Text style={styles.vaultHint}>
-                Tap any recording to play audio/video in-app and inspect SHA-256 verification.
-              </Text>
-            </View>
+            <Text style={styles.tabDescription}>
+              Review saved recordings, play back media in-app, and inspect SHA-256 digests.
+            </Text>
 
             {evidenceList.length === 0 ? (
               <View style={styles.emptyVaultCard}>
@@ -804,7 +797,7 @@ export default function EvidenceScreen() {
         )}
       </ScrollView>
 
-      {/* Recording Playback & Integrity Modal */}
+      {/* Bottom-Aligned Recording Playback & Integrity Modal */}
       <Modal
         visible={selectedItem !== null}
         transparent
@@ -812,132 +805,134 @@ export default function EvidenceScreen() {
         onRequestClose={handleCloseModal}
       >
         <View style={styles.modalOverlay}>
-          <ScrollView contentContainerStyle={styles.modalContent}>
-            {selectedItem && (
-              <>
-                <Text style={styles.modalTitle}>Evidence Playback & Details</Text>
+          <View style={styles.modalCardWrapper}>
+            <ScrollView contentContainerStyle={styles.modalContent}>
+              {selectedItem && (
+                <>
+                  <Text style={styles.modalTitle}>Evidence Playback & Details</Text>
 
-                {/* In-App Video Player when inspecting a Video recording */}
-                {selectedItem.mediaType === 'video' ? (
-                  <View style={styles.videoPlaybackBox}>
-                    <VideoView
-                      style={styles.videoPlaybackPlayer}
-                      player={videoPlayer}
-                      nativeControls
-                      contentFit="contain"
-                    />
-                  </View>
-                ) : (
-                  /* Interactive Audio Progress & Scrub Bar when inspecting an Audio recording */
-                  <View style={styles.audioPlaybackBox}>
-                    <View
-                      style={styles.audioProgressTrack}
-                      onLayout={handleAudioTrackLayout}
-                      onStartShouldSetResponder={() => true}
-                      onMoveShouldSetResponder={() => true}
-                      onResponderGrant={(e) => handleSeekAudio(e, selectedItem)}
-                      onResponderMove={(e) => handleSeekAudio(e, selectedItem)}
-                    >
-                      <View style={styles.audioProgressRail}>
-                        <View
-                          style={[
-                            styles.audioProgressFill,
-                            { width: `${audioProgressPercent}%` },
-                          ]}
-                        />
-                        <View
-                          style={[
-                            styles.audioProgressThumb,
-                            { left: `${audioProgressPercent}%` },
-                          ]}
-                        />
-                      </View>
+                  {/* In-App Video Player when inspecting a Video recording */}
+                  {selectedItem.mediaType === 'video' ? (
+                    <View style={styles.videoPlaybackBox}>
+                      <VideoView
+                        style={styles.videoPlaybackPlayer}
+                        player={videoPlayer}
+                        nativeControls
+                        contentFit="contain"
+                      />
                     </View>
-                    <View style={styles.audioTimeRow}>
-                      <Text style={styles.audioTimeText}>
-                        {formatSeconds(activeAudioCurrent)}
-                      </Text>
-                      <Text style={styles.audioTimeText}>
-                        {formatSeconds(activeAudioDuration)}
-                      </Text>
-                    </View>
-                  </View>
-                )}
-
-                <Text style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Evidence ID: </Text>
-                  {selectedItem.id}
-                </Text>
-                <Text style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Media Type: </Text>
-                  {selectedItem.mediaType.toUpperCase()} ({selectedItem.fileSizeLabel})
-                </Text>
-                <Text style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Duration: </Text>
-                  {formatSeconds(selectedItem.durationSec)} (
-                  {selectedItem.autoStopped ? 'Auto-stopped at 15m' : 'Manual stop'})
-                </Text>
-                <Text style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Status: </Text>
-                  {selectedItem.state}
-                </Text>
-                <Text style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>SHA-256 Digest: </Text>
-                  {selectedItem.sha256Full}
-                </Text>
-                <Text style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Local Storage URI: </Text>
-                  {selectedItem.fileUri}
-                </Text>
-
-                <View style={styles.modalActions}>
-                  <TouchableOpacity
-                    style={styles.playBtn}
-                    onPress={() => handleTogglePlayMedia(selectedItem)}
-                  >
-                    <Text style={styles.playBtnText}>
-                      {selectedItem.mediaType === 'audio'
-                        ? audioStatus.playing
-                          ? 'Pause Audio'
-                          : 'Play Recorded Audio'
-                        : 'Replay Recorded Video'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  {!selectedItem.locked ? (
-                    <TouchableOpacity
-                      style={styles.deleteBtn}
-                      onPress={() => handleDeleteDraft(selectedItem)}
-                    >
-                      <Text style={styles.deleteBtnText}>Delete Draft</Text>
-                    </TouchableOpacity>
                   ) : (
-                    <>
-                      <View style={styles.lockedBanner}>
-                        <Text style={styles.lockedBannerText}>
-                          Read-only locked record —{' '}
-                          {selectedItem.adminSyncNote ||
-                            'Sent to database for Admin Dashboard review.'}
+                    /* Interactive Audio Progress & Scrub Bar when inspecting an Audio recording */
+                    <View style={styles.audioPlaybackBox}>
+                      <View
+                        style={styles.audioProgressTrack}
+                        onLayout={handleAudioTrackLayout}
+                        onStartShouldSetResponder={() => true}
+                        onMoveShouldSetResponder={() => true}
+                        onResponderGrant={(e) => handleSeekAudio(e, selectedItem)}
+                        onResponderMove={(e) => handleSeekAudio(e, selectedItem)}
+                      >
+                        <View style={styles.audioProgressRail}>
+                          <View
+                            style={[
+                              styles.audioProgressFill,
+                              { width: `${audioProgressPercent}%` },
+                            ]}
+                          />
+                          <View
+                            style={[
+                              styles.audioProgressThumb,
+                              { left: `${audioProgressPercent}%` },
+                            ]}
+                          />
+                        </View>
+                      </View>
+                      <View style={styles.audioTimeRow}>
+                        <Text style={styles.audioTimeText}>
+                          {formatSeconds(activeAudioCurrent)}
+                        </Text>
+                        <Text style={styles.audioTimeText}>
+                          {formatSeconds(activeAudioDuration)}
                         </Text>
                       </View>
-                      {!selectedItem.adminSynced && (
-                        <TouchableOpacity
-                          style={styles.simButton}
-                          onPress={() => handleRetryDatabaseSync(selectedItem)}
-                        >
-                          <Text style={styles.simButtonText}>Retry Sync to Admin Database</Text>
-                        </TouchableOpacity>
-                      )}
-                    </>
+                    </View>
                   )}
 
-                  <TouchableOpacity style={styles.closeModalBtn} onPress={handleCloseModal}>
-                    <Text style={styles.closeModalBtnText}>Close</Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            )}
-          </ScrollView>
+                  <Text style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Evidence ID: </Text>
+                    {selectedItem.id}
+                  </Text>
+                  <Text style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Media Type: </Text>
+                    {selectedItem.mediaType.toUpperCase()} ({selectedItem.fileSizeLabel})
+                  </Text>
+                  <Text style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Duration: </Text>
+                    {formatSeconds(selectedItem.durationSec)} (
+                    {selectedItem.autoStopped ? 'Auto-stopped at 15m' : 'Manual stop'})
+                  </Text>
+                  <Text style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Status: </Text>
+                    {selectedItem.state}
+                  </Text>
+                  <Text style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>SHA-256 Digest: </Text>
+                    {selectedItem.sha256Full}
+                  </Text>
+                  <Text style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Local Storage URI: </Text>
+                    {selectedItem.fileUri}
+                  </Text>
+
+                  <View style={styles.modalActions}>
+                    <TouchableOpacity
+                      style={styles.playBtn}
+                      onPress={() => handleTogglePlayMedia(selectedItem)}
+                    >
+                      <Text style={styles.playBtnText}>
+                        {selectedItem.mediaType === 'audio'
+                          ? audioStatus.playing
+                            ? 'Pause Audio'
+                            : 'Play Recorded Audio'
+                          : 'Replay Recorded Video'}
+                      </Text>
+                    </TouchableOpacity>
+
+                    {!selectedItem.locked ? (
+                      <TouchableOpacity
+                        style={styles.deleteBtn}
+                        onPress={() => handleDeleteDraft(selectedItem)}
+                      >
+                        <Text style={styles.deleteBtnText}>Delete Draft</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <>
+                        <View style={styles.lockedBanner}>
+                          <Text style={styles.lockedBannerText}>
+                            Read-only locked record —{' '}
+                            {selectedItem.adminSyncNote ||
+                              'Sent to database for Admin Dashboard review.'}
+                          </Text>
+                        </View>
+                        {!selectedItem.adminSynced && (
+                          <TouchableOpacity
+                            style={styles.simButton}
+                            onPress={() => handleRetryDatabaseSync(selectedItem)}
+                          >
+                            <Text style={styles.simButtonText}>Retry Sync to Admin Database</Text>
+                          </TouchableOpacity>
+                        )}
+                      </>
+                    )}
+
+                    <TouchableOpacity style={styles.closeModalBtn} onPress={handleCloseModal}>
+                      <Text style={styles.closeModalBtnText}>Close</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
+            </ScrollView>
+          </View>
         </View>
       </Modal>
     </SafeAreaView>
