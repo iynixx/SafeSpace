@@ -15,7 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ChatMessage, TriageAssessment, UrgencyLevel } from './chatbotTypes';
-import { analyzeUserMessage } from './triageEngine';
+import { evaluateDistressMessage } from './chatbotApi';
 
 const QUICK_PROMPTS = [
   'Someone is following me back to hostel',
@@ -23,6 +23,15 @@ const QUICK_PROMPTS = [
   'I feel very stressed and anxious lately',
   'Someone is threatening to hurt me now',
 ];
+
+function createWelcomeMessage(): ChatMessage {
+  return {
+    id: `welcome-${Date.now()}`,
+    sender: 'bot',
+    text: 'Hello, I am your SafeSpace 24/7 First Responder. Everything you share here is confidential. Tell me what happened or how you are feeling, and I will assess the situation and guide you to the right support.',
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  };
+}
 
 function getUrgencyBadgeStyle(level: UrgencyLevel) {
   switch (level) {
@@ -43,21 +52,21 @@ export default function ChatbotScreen() {
   const router = useRouter();
   const scrollViewRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome-1',
-      sender: 'bot',
-      text: 'Hello, I am your SafeSpace 24/7 First Responder. Everything you share here is confidential. Tell me what happened or how you are feeling, and I will assess the situation and guide you to the right support.',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([createWelcomeMessage()]);
   const [inputText, setInputText] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [engineMode, setEngineMode] = useState<'LIVE_AI' | 'LOCAL_FALLBACK'>('LOCAL_FALLBACK');
 
   const scrollToBottom = () => {
     setTimeout(() => {
       scrollViewRef.current?.scrollToEnd({ animated: true });
     }, 100);
+  };
+
+  const handleResetChat = () => {
+    if (isAnalyzing) return;
+    setMessages([createWelcomeMessage()]);
+    setInputText('');
   };
 
   const handleSendMessage = async (presetText?: string) => {
@@ -78,7 +87,9 @@ export default function ChatbotScreen() {
     scrollToBottom();
 
     try {
-      const assessment = await analyzeUserMessage(trimmed);
+      const { assessment, source } = await evaluateDistressMessage(trimmed);
+      setEngineMode(source);
+
       const botMsg: ChatMessage = {
         id: `bot-${Date.now() + 1}`,
         sender: 'bot',
@@ -132,15 +143,31 @@ export default function ChatbotScreen() {
         style={styles.flexContainer}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Top Confidential Status Banner */}
+        {/* Top Confidential Status Banner with Reset Button */}
         <View style={styles.headerBanner}>
-          <View style={styles.headerTopRow}>
-            <View style={styles.statusDot} />
-            <Text style={styles.headerTitle}>NLP Triage First Responder</Text>
+          <View style={styles.headerRow}>
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <View style={styles.headerTopRow}>
+                <View style={styles.statusDot} />
+                <Text style={styles.headerTitle}>NLP Triage First Responder</Text>
+              </View>
+              <Text style={styles.headerSubtitle}>
+                {engineMode === 'LIVE_AI'
+                  ? '● Live AI Triage API Connected (Levels 1–5)'
+                  : '● Local Triage Engine Ready • Offline Fallback Active'}
+              </Text>
+            </View>
+
+            <Pressable
+              style={[styles.resetBtn, isAnalyzing && { opacity: 0.5 }]}
+              onPress={handleResetChat}
+              disabled={isAnalyzing}
+              accessibilityRole="button"
+              accessibilityLabel="Reset chat conversation"
+            >
+              <Text style={styles.resetBtnText}>↺ New Chat</Text>
+            </Pressable>
           </View>
-          <Text style={styles.headerSubtitle}>
-            Confidential 24/7 AI support • Automated Risk Scoring (Levels 1–5)
-          </Text>
         </View>
 
         {/* Chat Message Feed */}
@@ -319,6 +346,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   headerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -339,6 +371,19 @@ const styles = StyleSheet.create({
   headerSubtitle: {
     fontSize: 11,
     color: '#00695C',
+  },
+  resetBtn: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#247D78',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  resetBtnText: {
+    color: '#247D78',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
   chatScroll: {
     flex: 1,
