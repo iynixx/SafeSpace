@@ -548,7 +548,7 @@ export default function EvidenceScreen() {
       : 0;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['bottom', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.container}>
         {/* Top Navigation Tabs: Evidence Capture | My Activity */}
         <View style={styles.topTabRow}>
@@ -797,143 +797,145 @@ export default function EvidenceScreen() {
         )}
       </ScrollView>
 
-      {/* Bottom-Aligned Recording Playback & Integrity Modal */}
+      {/* Full-Screen Recording Playback & Integrity View */}
       <Modal
         visible={selectedItem !== null}
-        transparent
         animationType="slide"
         onRequestClose={handleCloseModal}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCardWrapper}>
-            <ScrollView contentContainerStyle={styles.modalContent}>
-              {selectedItem && (
-                <>
-                  <Text style={styles.modalTitle}>Evidence Playback & Details</Text>
-
-                  {/* In-App Video Player when inspecting a Video recording */}
-                  {selectedItem.mediaType === 'video' ? (
-                    <View style={styles.videoPlaybackBox}>
-                      <VideoView
-                        style={styles.videoPlaybackPlayer}
-                        player={videoPlayer}
-                        nativeControls
-                        contentFit="contain"
-                      />
-                    </View>
-                  ) : (
-                    /* Interactive Audio Progress & Scrub Bar when inspecting an Audio recording */
-                    <View style={styles.audioPlaybackBox}>
-                      <View
-                        style={styles.audioProgressTrack}
-                        onLayout={handleAudioTrackLayout}
-                        onStartShouldSetResponder={() => true}
-                        onMoveShouldSetResponder={() => true}
-                        onResponderGrant={(e) => handleSeekAudio(e, selectedItem)}
-                        onResponderMove={(e) => handleSeekAudio(e, selectedItem)}
-                      >
-                        <View style={styles.audioProgressRail}>
-                          <View
-                            style={[
-                              styles.audioProgressFill,
-                              { width: `${audioProgressPercent}%` },
-                            ]}
-                          />
-                          <View
-                            style={[
-                              styles.audioProgressThumb,
-                              { left: `${audioProgressPercent}%` },
-                            ]}
-                          />
-                        </View>
-                      </View>
-                      <View style={styles.audioTimeRow}>
-                        <Text style={styles.audioTimeText}>
-                          {formatSeconds(activeAudioCurrent)}
-                        </Text>
-                        <Text style={styles.audioTimeText}>
-                          {formatSeconds(activeAudioDuration)}
-                        </Text>
-                      </View>
-                    </View>
-                  )}
-
-                  <Text style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Evidence ID: </Text>
-                    {selectedItem.id}
-                  </Text>
-                  <Text style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Media Type: </Text>
-                    {selectedItem.mediaType.toUpperCase()} ({selectedItem.fileSizeLabel})
-                  </Text>
-                  <Text style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Duration: </Text>
-                    {formatSeconds(selectedItem.durationSec)} (
-                    {selectedItem.autoStopped ? 'Auto-stopped at 15m' : 'Manual stop'})
-                  </Text>
-                  <Text style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Status: </Text>
-                    {selectedItem.state}
-                  </Text>
-                  <Text style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>SHA-256 Digest: </Text>
-                    {selectedItem.sha256Full}
-                  </Text>
-                  <Text style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Local Storage URI: </Text>
-                    {selectedItem.fileUri}
-                  </Text>
-
-                  <View style={styles.modalActions}>
-                    <TouchableOpacity
-                      style={styles.playBtn}
-                      onPress={() => handleTogglePlayMedia(selectedItem)}
-                    >
-                      <Text style={styles.playBtnText}>
-                        {selectedItem.mediaType === 'audio'
-                          ? audioStatus.playing
-                            ? 'Pause Audio'
-                            : 'Play Recorded Audio'
-                          : 'Replay Recorded Video'}
-                      </Text>
-                    </TouchableOpacity>
-
-                    {!selectedItem.locked ? (
-                      <TouchableOpacity
-                        style={styles.deleteBtn}
-                        onPress={() => handleDeleteDraft(selectedItem)}
-                      >
-                        <Text style={styles.deleteBtnText}>Delete Draft</Text>
-                      </TouchableOpacity>
-                    ) : (
-                      <>
-                        <View style={styles.lockedBanner}>
-                          <Text style={styles.lockedBannerText}>
-                            Read-only locked record —{' '}
-                            {selectedItem.adminSyncNote ||
-                              'Sent to database for Admin Dashboard review.'}
-                          </Text>
-                        </View>
-                        {!selectedItem.adminSynced && (
-                          <TouchableOpacity
-                            style={styles.simButton}
-                            onPress={() => handleRetryDatabaseSync(selectedItem)}
-                          >
-                            <Text style={styles.simButtonText}>Retry Sync to Admin Database</Text>
-                          </TouchableOpacity>
-                        )}
-                      </>
-                    )}
-
-                    <TouchableOpacity style={styles.closeModalBtn} onPress={handleCloseModal}>
-                      <Text style={styles.closeModalBtnText}>Close</Text>
-                    </TouchableOpacity>
-                  </View>
-                </>
-              )}
-            </ScrollView>
+        <SafeAreaView style={styles.fullScreenModal}>
+          <View style={styles.modalHeaderBar}>
+            <Text style={styles.modalTitle}>Evidence Playback & Details</Text>
+            <TouchableOpacity onPress={handleCloseModal}>
+              <Text style={styles.modalHeaderCloseText}>Close</Text>
+            </TouchableOpacity>
           </View>
-        </View>
+
+          <ScrollView contentContainerStyle={styles.modalContent}>
+            {selectedItem && (
+              <>
+                {/* In-App Video Player or Interactive Audio Scrubber */}
+                {selectedItem.mediaType === 'video' ? (
+                  <View style={styles.videoPlaybackBox}>
+                    <VideoView
+                      style={styles.videoPlaybackPlayer}
+                      player={videoPlayer}
+                      nativeControls
+                      contentFit="contain"
+                    />
+                  </View>
+                ) : (
+                  <View style={styles.audioPlaybackBox}>
+                    <View
+                      style={styles.audioProgressTrack}
+                      onLayout={handleAudioTrackLayout}
+                      onStartShouldSetResponder={() => true}
+                      onMoveShouldSetResponder={() => true}
+                      onResponderGrant={(e) => handleSeekAudio(e, selectedItem)}
+                      onResponderMove={(e) => handleSeekAudio(e, selectedItem)}
+                    >
+                      <View style={styles.audioProgressRail}>
+                        <View
+                          style={[
+                            styles.audioProgressFill,
+                            { width: `${audioProgressPercent}%` },
+                          ]}
+                        />
+                        <View
+                          style={[
+                            styles.audioProgressThumb,
+                            { left: `${audioProgressPercent}%` },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                    <View style={styles.audioTimeRow}>
+                      <Text style={styles.audioTimeText}>
+                        {formatSeconds(activeAudioCurrent)}
+                      </Text>
+                      <Text style={styles.audioTimeText}>
+                        {formatSeconds(activeAudioDuration)}
+                      </Text>
+                    </View>
+                  </View>
+                )}
+
+                <Text style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Evidence ID: </Text>
+                  {selectedItem.id}
+                </Text>
+
+                <Text style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Media Type: </Text>
+                  {selectedItem.mediaType.toUpperCase()} ({selectedItem.fileSizeLabel})
+                </Text>
+
+                <Text style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Duration: </Text>
+                  {formatSeconds(selectedItem.durationSec)} (
+                  {selectedItem.autoStopped ? 'Auto-stopped at 15m' : 'Manual stop'})
+                </Text>
+
+                <Text style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Status: </Text>
+                  {selectedItem.state}
+                </Text>
+
+                <Text style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>SHA-256 Digest: </Text>
+                  {selectedItem.sha256Full}
+                </Text>
+
+                <Text style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Local Storage URI: </Text>
+                  {selectedItem.fileUri}
+                </Text>
+
+                <View style={styles.modalActions}>
+                  <TouchableOpacity
+                    style={styles.playBtn}
+                    onPress={() => handleTogglePlayMedia(selectedItem)}
+                  >
+                    <Text style={styles.playBtnText}>
+                      {selectedItem.mediaType === 'audio'
+                        ? audioStatus.playing
+                          ? 'Pause Audio'
+                          : 'Play Recorded Audio'
+                        : 'Replay Recorded Video'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {!selectedItem.locked ? (
+                    <TouchableOpacity
+                      style={styles.deleteBtn}
+                      onPress={() => handleDeleteDraft(selectedItem)}
+                    >
+                      <Text style={styles.deleteBtnText}>Delete Draft</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <>
+                      <View style={styles.lockedBanner}>
+                        <Text style={styles.lockedBannerText}>
+                          Read-only locked record —{' '}
+                          {selectedItem.adminSyncNote ||
+                            'Sent to database for Admin Dashboard review.'}
+                        </Text>
+                      </View>
+                      {!selectedItem.adminSynced && (
+                        <TouchableOpacity
+                          style={styles.simButton}
+                          onPress={() => handleRetryDatabaseSync(selectedItem)}
+                        >
+                          <Text style={styles.simButtonText}>Retry Sync to Admin Database</Text>
+                        </TouchableOpacity>
+                      )}
+                    </>
+                  )}
+                </View>
+              </>
+            )}
+          </ScrollView>
+        </SafeAreaView>
       </Modal>
     </SafeAreaView>
   );

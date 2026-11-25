@@ -6,7 +6,8 @@ export const evidenceStyles = StyleSheet.create({
     backgroundColor: '#F7F9F7',
   },
   container: {
-    padding: 18,
+    paddingHorizontal: 18,
+    paddingTop: 10,
     paddingBottom: 36,
   },
   topTabRow: {
@@ -280,45 +281,51 @@ export const evidenceStyles = StyleSheet.create({
     color: '#267D78',
     marginTop: 4,
   },
-  modalOverlay: {
+  fullScreenModal: {
     flex: 1,
-    backgroundColor: 'rgba(29, 52, 66, 0.55)',
-    justifyContent: 'flex-end',
-  },
-  modalCardWrapper: {
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: '85%',
-    width: '100%',
   },
-  modalContent: {
-    padding: 20,
-    paddingBottom: 28,
+  modalHeaderBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E7ECE9',
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: '700',
     color: '#1D3442',
-    marginBottom: 12,
+  },
+  modalHeaderCloseText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#267D78',
+  },
+  modalContent: {
+    padding: 20,
+    paddingBottom: 32,
   },
   videoPlaybackBox: {
-    height: 200,
-    borderRadius: 10,
+    height: 210,
+    borderRadius: 12,
     overflow: 'hidden',
     backgroundColor: '#000000',
-    marginBottom: 12,
+    marginBottom: 16,
   },
   videoPlaybackPlayer: {
     flex: 1,
   },
   audioPlaybackBox: {
     backgroundColor: '#F7F9F7',
-    borderRadius: 10,
-    padding: 14,
+    borderRadius: 12,
+    padding: 16,
     borderWidth: 1,
     borderColor: '#E7ECE9',
-    marginBottom: 14,
+    marginBottom: 16,
   },
   audioProgressTrack: {
     height: 24,
@@ -361,7 +368,8 @@ export const evidenceStyles = StyleSheet.create({
   detailRow: {
     fontSize: 14,
     color: '#1D3442',
-    marginBottom: 8,
+    lineHeight: 20,
+    marginBottom: 10,
   },
   detailLabel: {
     fontWeight: '700',
@@ -372,8 +380,8 @@ export const evidenceStyles = StyleSheet.create({
   },
   playBtn: {
     backgroundColor: '#267D78',
-    paddingVertical: 12,
-    borderRadius: 8,
+    paddingVertical: 13,
+    borderRadius: 10,
     alignItems: 'center',
   },
   playBtnText: {
@@ -383,8 +391,8 @@ export const evidenceStyles = StyleSheet.create({
   },
   deleteBtn: {
     backgroundColor: '#B33A45',
-    paddingVertical: 12,
-    borderRadius: 8,
+    paddingVertical: 13,
+    borderRadius: 10,
     alignItems: 'center',
   },
   deleteBtnText: {
@@ -394,23 +402,13 @@ export const evidenceStyles = StyleSheet.create({
   },
   lockedBanner: {
     backgroundColor: '#E7ECE9',
-    padding: 10,
-    borderRadius: 8,
+    padding: 12,
+    borderRadius: 10,
   },
   lockedBannerText: {
     color: '#1D3442',
     fontSize: 13,
     fontWeight: '600',
-  },
-  closeModalBtn: {
-    backgroundColor: '#1D3442',
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  closeModalBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 15,
+    lineHeight: 18,
   },
 });
