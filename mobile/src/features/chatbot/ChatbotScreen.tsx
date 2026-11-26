@@ -1,4 +1,5 @@
 import React, { ComponentRef, useRef, useState } from 'react';
+import { authService } from '../../services/authService';
 import {
   ActivityIndicator,
   Alert,
@@ -80,6 +81,7 @@ export default function ChatbotScreen() {
       text: trimmed,
       timestamp: now,
     };
+    const currentUserId = authService.getCurrentUser()?.userId || 'USR-STUDENT-01';
 
     setMessages((prev) => [...prev, userMsg]);
     if (!presetText) setInputText('');
@@ -87,7 +89,7 @@ export default function ChatbotScreen() {
     scrollToBottom();
 
     try {
-      const { assessment, source } = await evaluateDistressMessage(trimmed);
+      const { assessment, source } = await evaluateDistressMessage(trimmed, currentUserId);
       setEngineMode(source);
 
       const botMsg: ChatMessage = {

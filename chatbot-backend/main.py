@@ -21,7 +21,10 @@ app.add_middleware(
 )
 
 api_key = os.getenv("GEMINI_API_KEY", "").strip()
-client = genai.Client(api_key=api_key)
+client = genai.Client(
+    api_key=api_key,
+    http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1)),
+)
 
 
 class TriageRequest(BaseModel):
@@ -53,7 +56,7 @@ Analyze the student's message and classify urgency from 1 to 5:
 Respond warmly, clearly, and without judgment.
 """
 
-CANDIDATE_MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite"]
+CANDIDATE_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-4-hydrogen"]
 
 
 @app.get("/health")
