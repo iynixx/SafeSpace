@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system';
 import {
+  ActivityIndicator,
   Image,
   Modal,
+  Platform,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -11,15 +13,38 @@ import {
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { reportStyles as styles } from '../../styles/reportStyles';
-import { EvidenceItem, MODULE2_DRAFTS } from './types';
+import { loadLocalEvidenceVault } from '../evidence/evidenceApi';
+import { EvidenceRecord } from '../evidence/evidenceTypes';
+import { EvidenceItem } from './types';
 
 interface Props {
   visible: boolean;
-  initialModule2Ids: string[];
+  initialModule2Files: EvidenceItem[];
   initialLocalFiles: EvidenceItem[];
   onClose: () => void;
-  onConfirm: (module2Ids: string[], localFiles: EvidenceItem[]) => void;
+  onConfirm: (module2Files: EvidenceItem[], localFiles: EvidenceItem[]) => void;
   onPickerError: (message: string) => void;
+}
+
+function formatDuration(totalSeconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safeSeconds / 60);
+  const secs = safeSeconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function mapModule2RecordToEvidenceItem(record: EvidenceRecord): EvidenceItem {
+  const mediaLabel = record.mediaType === 'video' ? 'Video Recording' : 'Audio Recording';
+  return {
+    id: record.id,
+    label: `${mediaLabel} (${record.id})`,
+    source: 'My Activity',
+    type: record.mediaType === 'video' ? 'video/mp4' : 'audio/m4a',
+    durationOrSize: `${formatDuration(record.durationSec)} • ${record.fileSizeLabel}`,
+    capturedAt: record.createdAt,
+    uri: record.fileUri,
+    sha256: record.sha256Full,
+  };
 }
 
 async function computeFileSha256(fileUri: string, fallbackSeed: string): Promise<string> {
@@ -41,24 +66,51 @@ async function computeFileSha256(fileUri: string, fallbackSeed: string): Promise
 
 export default function EvidencePickerModal({
   visible,
-  initialModule2Ids,
+  initialModule2Files,
   initialLocalFiles,
   onClose,
   onConfirm,
   onPickerError,
 }: Props) {
+  const [vaultItems, setVaultItems] = useState<EvidenceItem[]>([]);
+  const [isLoadingVault, setIsLoadingVault] = useState(false);
   const [draftModule2Ids, setDraftModule2Ids] = useState<string[]>([]);
   const [draftLocalFiles, setDraftLocalFiles] = useState<EvidenceItem[]>([]);
   const [previewingEvidence, setPreviewingEvidence] = useState<EvidenceItem | null>(null);
 
-  // Sync temporary draft state whenever the modal opens
   useEffect(() => {
-    if (visible) {
-      setDraftModule2Ids([...initialModule2Ids]);
-      setDraftLocalFiles([...initialLocalFiles]);
-      setPreviewingEvidence(null);
+    if (!visible) return;
+
+    setDraftModule2Ids(initialModule2Files.map((item) => item.id));
+    setDraftLocalFiles([...initialLocalFiles]);
+    setPreviewingEvidence(null);
+
+    // Module 2 uses native mobile FileSystem storage (not supported in desktop browsers)
+    if (Platform.OS === 'web') {
+      setVaultItems([]);
+      setIsLoadingVault(false);
+      return;
     }
-  }, [visible, initialModule2Ids, initialLocalFiles]);
+
+    let isMounted = true;
+    setIsLoadingVault(true);
+    loadLocalEvidenceVault()
+      .then((records) => {
+        if (!isMounted) return;
+        setVaultItems(records.map(mapModule2RecordToEvidenceItem));
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setVaultItems([]);
+      })
+      .finally(() => {
+        if (isMounted) setIsLoadingVault(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [visible, initialModule2Files, initialLocalFiles]);
 
   const toggleDraftModule2 = (id: string) => {
     setDraftModule2Ids((prev) =>
@@ -106,6 +158,13 @@ export default function EvidencePickerModal({
     }
   };
 
+  const handleConfirmSelection = () => {
+    const confirmedModule2 = vaultItems.filter((item) =>
+      draftModule2Ids.includes(item.id)
+    );
+    onConfirm(confirmedModule2, draftLocalFiles);
+  };
+
   const draftSelectedCount = draftModule2Ids.length + draftLocalFiles.length;
 
   return (
@@ -148,9 +207,9 @@ export default function EvidencePickerModal({
                   Timestamp: {previewingEvidence.capturedAt}
                 </Text>
                 {previewingEvidence.sha256 && (
-                <Text style={styles.evidenceMeta} numberOfLines={1}>
-                  SHA-256: {previewingEvidence.sha256}
-                </Text>
+                  <Text style={styles.evidenceMeta} numberOfLines={1}>
+                    SHA-256: {previewingEvidence.sha256}
+                  </Text>
                 )}
               </View>
 
@@ -170,45 +229,63 @@ export default function EvidencePickerModal({
               </Text>
 
               <ScrollView style={styles.previewScroll}>
-                <Text style={styles.modalSubheading}>From My Activity</Text>
-                {MODULE2_DRAFTS.map((item) => {
-                  const isSelected = draftModule2Ids.includes(item.id);
-                  return (
-                    <View
-                      key={item.id}
-                      style={[
-                        styles.evidenceItem,
-                        isSelected && styles.evidenceItemSelected,
-                      ]}
-                    >
-                      <TouchableOpacity
-                        style={styles.evidenceInfo}
-                        onPress={() => toggleDraftModule2(item.id)}
+                <Text style={styles.modalSubheading}>From My Activity (Module 2 Vault)</Text>
+
+                {isLoadingVault ? (
+                  <View style={{ paddingVertical: 16, alignItems: 'center' }}>
+                    <ActivityIndicator size="small" />
+                    <Text style={styles.evidenceMeta}>Loading saved recordings...</Text>
+                  </View>
+                ) : Platform.OS === 'web' ? (
+                  <Text style={styles.helperText}>
+                    Module 2 Evidence Vault uses native mobile storage. Open SafeSpace on
+                    Android/iOS (Expo Go) to record and attach My Activity items.
+                  </Text>
+                ) : vaultItems.length === 0 ? (
+                  <Text style={styles.helperText}>
+                    No saved recordings found in My Activity yet. Record audio or video in
+                    the Evidence tab first, or attach a file from your phone below.
+                  </Text>
+                ) : (
+                  vaultItems.map((item) => {
+                    const isSelected = draftModule2Ids.includes(item.id);
+                    return (
+                      <View
+                        key={item.id}
+                        style={[
+                          styles.evidenceItem,
+                          isSelected && styles.evidenceItemSelected,
+                        ]}
                       >
-                        <Text style={styles.evidenceTitle}>{item.label}</Text>
-                        <Text style={styles.evidenceMeta}>
-                          {item.type} • {item.durationOrSize} • {item.capturedAt}
-                        </Text>
-                      </TouchableOpacity>
-
-                      <View style={styles.evidenceActions}>
                         <TouchableOpacity
-                          style={styles.previewButton}
-                          onPress={() => setPreviewingEvidence(item)}
-                        >
-                          <Text style={styles.previewButtonText}>Preview</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                          style={[styles.checkbox, isSelected && styles.checkboxChecked]}
+                          style={styles.evidenceInfo}
                           onPress={() => toggleDraftModule2(item.id)}
                         >
-                          {isSelected && <Text style={styles.checkmark}>✓</Text>}
+                          <Text style={styles.evidenceTitle}>{item.label}</Text>
+                          <Text style={styles.evidenceMeta}>
+                            {item.type} • {item.durationOrSize} • {item.capturedAt}
+                          </Text>
                         </TouchableOpacity>
+
+                        <View style={styles.evidenceActions}>
+                          <TouchableOpacity
+                            style={styles.previewButton}
+                            onPress={() => setPreviewingEvidence(item)}
+                          >
+                            <Text style={styles.previewButtonText}>Preview</Text>
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                            style={[styles.checkbox, isSelected && styles.checkboxChecked]}
+                            onPress={() => toggleDraftModule2(item.id)}
+                          >
+                            {isSelected && <Text style={styles.checkmark}>✓</Text>}
+                          </TouchableOpacity>
+                        </View>
                       </View>
-                    </View>
-                  );
-                })}
+                    );
+                  })
+                )}
 
                 <Text style={styles.modalSubheading}>From Local Device (Phone)</Text>
                 <TouchableOpacity
@@ -256,7 +333,7 @@ export default function EvidencePickerModal({
 
               <TouchableOpacity
                 style={styles.primaryButton}
-                onPress={() => onConfirm(draftModule2Ids, draftLocalFiles)}
+                onPress={handleConfirmSelection}
               >
                 <Text style={styles.primaryButtonText}>
                   Done ({draftSelectedCount} Selected)

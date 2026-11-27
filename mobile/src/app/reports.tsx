@@ -18,7 +18,6 @@ import {
 import {
   EvidenceItem,
   INCIDENT_CATEGORIES,
-  MODULE2_DRAFTS,
   SubmittedReceipt,
 } from '../features/report/types';
 
@@ -64,19 +63,16 @@ export default function ReportsScreen() {
   const [showPreviewModal, setShowPreviewModal] = useState(false);
 
   // Confirmed Evidence & Receipt
-  const [selectedModule2Ids, setSelectedModule2Ids] = useState<string[]>([]);
+  const [module2Files, setModule2Files] = useState<EvidenceItem[]>([]);
   const [localFiles, setLocalFiles] = useState<EvidenceItem[]>([]);
   const [receiptCase, setReceiptCase] = useState<SubmittedReceipt | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const attachedEvidence: EvidenceItem[] = [
-    ...MODULE2_DRAFTS.filter((item) => selectedModule2Ids.includes(item.id)),
-    ...localFiles,
-  ];
+  const attachedEvidence: EvidenceItem[] = [...module2Files, ...localFiles];
 
   const removeConfirmedEvidence = (item: EvidenceItem) => {
     if (item.source === 'My Activity') {
-      setSelectedModule2Ids((prev) => prev.filter((id) => id !== item.id));
+      setModule2Files((prev) => prev.filter((file) => file.id !== item.id));
     } else {
       setLocalFiles((prev) => prev.filter((file) => file.id !== item.id));
     }
@@ -104,48 +100,48 @@ export default function ReportsScreen() {
 
   const [isLocating, setIsLocating] = useState(false);
 
-const handleUseCurrentLocation = async () => {
-  setIsLocating(true);
-  try {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') {
+  const handleUseCurrentLocation = async () => {
+    setIsLocating(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        setValidationErrors([
+          'Location permission was denied. Please enter the incident location manually.',
+        ]);
+        setShowValidationModal(true);
+        return;
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const { latitude, longitude } = position.coords;
+
+      // Reverse-geocode coordinates into a readable campus/street address
+      const places = await Location.reverseGeocodeAsync({ latitude, longitude });
+      const place = places[0];
+      const addressParts = [
+        place?.name,
+        place?.street,
+        place?.district || place?.city,
+      ].filter(Boolean);
+
+      const formattedLocation =
+        addressParts.length > 0
+          ? `${addressParts.join(', ')} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`
+          : `GPS Coordinates: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+
+      setLocationText(formattedLocation);
+      if (validationErrors.length > 0) setValidationErrors([]);
+    } catch {
       setValidationErrors([
-        'Location permission was denied. Please enter the incident location manually.',
+        'Unable to fetch GPS location right now. Please type the location manually.',
       ]);
       setShowValidationModal(true);
-      return;
+    } finally {
+      setIsLocating(false);
     }
-
-    const position = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
-    const { latitude, longitude } = position.coords;
-
-    // Reverse-geocode coordinates into a readable campus/street address
-    const places = await Location.reverseGeocodeAsync({ latitude, longitude });
-    const place = places[0];
-    const addressParts = [
-      place?.name,
-      place?.street,
-      place?.district || place?.city,
-    ].filter(Boolean);
-
-    const formattedLocation =
-      addressParts.length > 0
-        ? `${addressParts.join(', ')} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`
-        : `GPS Coordinates: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
-
-    setLocationText(formattedLocation);
-    if (validationErrors.length > 0) setValidationErrors([]);
-  } catch {
-    setValidationErrors([
-      'Unable to fetch GPS location right now. Please type the location manually.',
-    ]);
-    setShowValidationModal(true);
-  } finally {
-    setIsLocating(false);
-  }
-};
+  };
 
   const handleConfirmSubmit = async () => {
     setIsSubmitting(true);
@@ -167,7 +163,7 @@ const handleUseCurrentLocation = async () => {
       setShowPreviewModal(false);
       setLocationText('');
       setDescription('');
-      setSelectedModule2Ids([]);
+      setModule2Files([]);
       setLocalFiles([]);
       setValidationErrors([]);
     } finally {
@@ -183,7 +179,6 @@ const handleUseCurrentLocation = async () => {
 
   return (
     <SafeAreaView style={styles.container}>
-
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.pageTitleContainer}>
           <Text style={styles.pageTitle}>New Incident Form</Text>
@@ -217,14 +212,14 @@ const handleUseCurrentLocation = async () => {
             </View>
 
             <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={() => {
-              setReceiptCase(null);
-              router.replace('/cases');
-            }}
-          >
-            <Text style={styles.primaryButtonText}>View My Cases</Text>
-          </TouchableOpacity>
+              style={styles.primaryButton}
+              onPress={() => {
+                setReceiptCase(null);
+                router.replace('/cases');
+              }}
+            >
+              <Text style={styles.primaryButtonText}>View My Cases</Text>
+            </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.secondaryButton}
@@ -289,21 +284,16 @@ const handleUseCurrentLocation = async () => {
               <Text style={styles.label}>
                 Incident Location <Text style={styles.requiredStar}>*</Text>
               </Text>
-            </View>
-            <View style={styles.labelRow}>
-            <Text style={styles.label}>
-              Incident Location <Text style={styles.requiredStar}>*</Text>
-            </Text>
-            <TouchableOpacity
-              style={styles.gpsButton}
-              onPress={handleUseCurrentLocation}
-              disabled={isLocating}
+              <TouchableOpacity
+                style={styles.gpsButton}
+                onPress={handleUseCurrentLocation}
+                disabled={isLocating}
               >
-            <Text style={styles.gpsButtonText}>
-              {isLocating ? 'Locating...' : 'Use Current GPS'}
-            </Text>
-          </TouchableOpacity>
-          </View>
+                <Text style={styles.gpsButtonText}>
+                  {isLocating ? 'Locating...' : 'Use Current GPS'}
+                </Text>
+              </TouchableOpacity>
+            </View>
 
             <TextInput
               style={[styles.input, hasLocationError && styles.inputError]}
@@ -396,11 +386,11 @@ const handleUseCurrentLocation = async () => {
 
       <EvidencePickerModal
         visible={showEvidenceModal}
-        initialModule2Ids={selectedModule2Ids}
+        initialModule2Files={module2Files}
         initialLocalFiles={localFiles}
         onClose={() => setShowEvidenceModal(false)}
-        onConfirm={(mod2Ids, locFiles) => {
-          setSelectedModule2Ids(mod2Ids);
+        onConfirm={(mod2Files, locFiles) => {
+          setModule2Files(mod2Files);
           setLocalFiles(locFiles);
           setShowEvidenceModal(false);
         }}

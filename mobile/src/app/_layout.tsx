@@ -19,6 +19,15 @@ export default function RootLayout() {
         },
       }}
     >
+      {/* Login / Auth Gate */}
+      <Stack.Screen
+        name="login"
+        options={{
+          headerShown: false,
+          gestureEnabled: false,
+        }}
+      />
+
       {/* SafeSpace Home Screen */}
       <Stack.Screen
         name="index"
