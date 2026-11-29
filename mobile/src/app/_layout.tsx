@@ -44,11 +44,11 @@ export default function RootLayout() {
         }}
       />
 
-      {/* Module 2: Evidence Management */}
+      {/* Module 2: Record Evidence */}
       <Stack.Screen
         name="evidence"
         options={{
-          title: 'Evidence Management',
+          title: 'Record Evidence',
         }}
       />
 
