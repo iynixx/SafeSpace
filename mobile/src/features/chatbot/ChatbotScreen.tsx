@@ -28,7 +28,7 @@ import { loadChatSessions, saveChatSessions } from './chatHistoryStore';
 const QUICK_PROMPTS = [
   'Someone is following me back to hostel',
   'I am being cyberbullied in a group chat',
-  'I feel very stressed and anxious lately',
+  'Saya rasa sangat tertekan dan cemas',
   'Someone is threatening to hurt me now',
 ];
 
@@ -36,7 +36,7 @@ function createWelcomeMessage(): ChatMessage {
   return {
     id: `welcome-${Date.now()}`,
     sender: 'bot',
-    text: 'Hello, I am your SafeSpace 24/7 First Responder. Everything you share here is confidential. Tell me what happened or how you are feeling, and I will assess the situation and guide you to the right support.',
+    text: 'Hello, I am your SafeSpace 24/7 First Responder. Everything you share here is confidential. Tell me what happened or how you are feeling (in English or Bahasa Melayu), and I will assess the situation and guide you to the right support.',
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };
 }
@@ -89,7 +89,6 @@ export default function ChatbotScreen() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [engineMode, setEngineMode] = useState<'LIVE_AI' | 'LOCAL_FALLBACK'>('LOCAL_FALLBACK');
 
-  // Load saved local chat sessions on mount
   useEffect(() => {
     let mounted = true;
     loadChatSessions(currentUserId).then((stored) => {
@@ -162,7 +161,6 @@ export default function ChatbotScreen() {
     setShowHistoryModal(false);
 
     setSessions((prev) => {
-      // Avoid stacking multiple empty "New Conversation" entries
       const nonEmpty = prev.filter((s) => s.messages.some((m) => m.sender === 'user'));
       const nextList = [fresh, ...nonEmpty];
       void saveChatSessions(currentUserId, nextList);
@@ -234,6 +232,7 @@ export default function ChatbotScreen() {
       timestamp: now,
     };
 
+    const previousMessages = [...messages];
     const withUserMsg = [...messages, userMsg];
     setMessages(withUserMsg);
     persistCurrentSession(withUserMsg);
@@ -243,7 +242,11 @@ export default function ChatbotScreen() {
     scrollToBottom();
 
     try {
-      const { assessment, source } = await evaluateDistressMessage(trimmed, currentUserId);
+      const { assessment, source } = await evaluateDistressMessage(
+        trimmed,
+        currentUserId,
+        previousMessages
+      );
       setEngineMode(source);
 
       const botMsg: ChatMessage = {
@@ -306,18 +309,20 @@ export default function ChatbotScreen() {
         style={styles.flexContainer}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Top Confidential Status Banner with History & New Chat Buttons */}
+        {/* Top Confidential Status Banner with History, New Chat & Exit */}
         <View style={styles.headerBanner}>
           <View style={styles.headerRow}>
-            <View style={{ flex: 1, paddingRight: 8 }}>
+            <View style={{ flex: 1, paddingRight: 6 }}>
               <View style={styles.headerTopRow}>
                 <View style={styles.statusDot} />
-                <Text style={styles.headerTitle}>NLP Triage First Responder</Text>
+                <Text style={styles.headerTitle} numberOfLines={1}>
+                  NLP Triage First Responder
+                </Text>
               </View>
-              <Text style={styles.headerSubtitle}>
+              <Text style={styles.headerSubtitle} numberOfLines={1}>
                 {engineMode === 'LIVE_AI'
-                  ? '● Live AI Triage API Connected (Levels 1–5)'
-                  : '● Local Triage Engine Ready • Offline Fallback Active'}
+                  ? '● Live AI Connected (EN / BM)'
+                  : '● Offline Triage Ready (EN / BM)'}
               </Text>
             </View>
 
@@ -329,7 +334,7 @@ export default function ChatbotScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="View chat history"
               >
-                <Text style={styles.historyBtnText}>☰ History ({sessions.length})</Text>
+                <Text style={styles.historyBtnText}>☰ ({sessions.length})</Text>
               </Pressable>
 
               <Pressable
@@ -479,7 +484,7 @@ export default function ChatbotScreen() {
         <View style={styles.inputBar}>
           <TextInput
             style={styles.textInput}
-            placeholder="Describe what happened safely..."
+            placeholder="Describe what happened (EN / BM)..."
             placeholderTextColor="#8A9BA8"
             value={inputText}
             onChangeText={setInputText}
@@ -607,7 +612,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#E0F2F1',
     borderBottomWidth: 1,
     borderBottomColor: '#80CBC4',
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 10,
   },
   headerRow: {
@@ -625,10 +630,10 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: '#2E7D32',
-    marginRight: 8,
+    marginRight: 6,
   },
   headerTitle: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: 'bold',
     color: '#004D40',
   },
@@ -639,14 +644,14 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   historyBtn: {
     backgroundColor: '#FFFFFF',
     borderColor: '#00695C',
     borderWidth: 1,
     borderRadius: 8,
-    paddingHorizontal: 9,
+    paddingHorizontal: 8,
     paddingVertical: 6,
   },
   historyBtnText: {
@@ -657,7 +662,7 @@ const styles = StyleSheet.create({
   resetBtn: {
     backgroundColor: '#247D78',
     borderRadius: 8,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     paddingVertical: 6,
   },
   resetBtnText: {
@@ -875,7 +880,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: 'bold',
   },
-  // History Modal Styles
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.45)',

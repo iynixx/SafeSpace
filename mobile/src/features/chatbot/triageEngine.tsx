@@ -4,44 +4,65 @@ const LEVEL_5_KEYWORDS = [
   'kill', 'weapon', 'knife', 'beat', 'beating', 'bleeding', 'attack',
   'attacking', 'choke', 'kidnap', 'suicide', 'hurt myself', 'end my life',
   'trapped', 'assault', 'rape', 'emergency', 'help me now', 'danger right now',
+  // Bahasa Melayu
+  'bunuh', 'senjata', 'pisau', 'pukul', 'berdarah', 'serang', 'cekik',
+  'culik', 'bunuh diri', 'cederakan diri', 'terperangkap', 'rogol', 'kecemasan', 'tolong sekarang',
 ];
 
 const LEVEL_4_KEYWORDS = [
   'follow', 'following me', 'stalk', 'stalking', 'threat', 'threaten',
   'cornered', 'unsafe', 'scared to walk', 'waiting outside', 'hit',
   'push', 'grab', 'extort', 'blackmail', 'violence', 'hazing',
+  // Bahasa Melayu
+  'ikut', 'mengekori', 'intip', 'mengintip', 'ugut', 'ugutan', 'mengugut',
+  'tidak selamat', 'tak selamat', 'takut balik', 'tunggu di luar', 'peras ugut', 'keganasan',
 ];
 
 const LEVEL_3_KEYWORDS = [
   'bully', 'bullying', 'cyberbully', 'harass', 'harassment', 'screenshot',
   'message', 'group chat', 'rumor', 'spread', 'insult', 'mock', 'evidence',
   'record', 'proof', 'report', 'intimidat', 'coerce',
+  // Bahasa Melayu
+  'buli', 'buli siber', 'ganggu', 'gangguan', 'tangkapan layar', 'fitnah',
+  'sebarkan', 'hina', 'ejek', 'bukti', 'rakam', 'lapor', 'laporan',
 ];
 
 const LEVEL_2_KEYWORDS = [
   'anxious', 'anxiety', 'stress', 'stressed', 'depressed', 'lonely',
   'isolated', 'cry', 'crying', 'panic', 'overwhelmed', 'afraid', 'worried',
   'counsel', 'cant sleep', "can't sleep",
+  // Bahasa Melayu
+  'risau', 'cemas', 'tertekan', 'stres', 'murung', 'sunyi', 'menangis',
+  'panik', 'takut', 'kaunseling', 'tidak boleh tidur', 'tak boleh tidur',
+];
+
+const BM_MARKERS = [
+  'saya', 'aku', 'tolong', 'takut', 'buli', 'ugut', 'ikut', 'ganggu',
+  'tidak', 'tak', 'boleh', 'sedang', 'kawan', 'asrama', 'kampus', 'risau', 'tertekan',
 ];
 
 function containsAny(text: string, keywords: string[]): boolean {
   return keywords.some((kw) => text.includes(kw));
 }
 
+function isBahasaMelayu(normalized: string): boolean {
+  return BM_MARKERS.some((word) => new RegExp(`\\b${word}\\b`, 'i').test(normalized));
+}
+
 function inferReportCategory(normalized: string): ReportCategoryOption {
-  if (containsAny(normalized, ['cyberbully', 'group chat', 'online', 'screenshot', 'social media'])) {
+  if (containsAny(normalized, ['cyberbully', 'buli siber', 'group chat', 'online', 'screenshot', 'social media'])) {
     return 'Cyberbullying';
   }
-  if (containsAny(normalized, ['follow', 'stalk'])) {
+  if (containsAny(normalized, ['follow', 'stalk', 'ikut', 'mengekori', 'intip'])) {
     return 'Stalking / Following';
   }
-  if (containsAny(normalized, ['locker', 'property', 'damage', 'steal', 'tamper'])) {
+  if (containsAny(normalized, ['locker', 'property', 'damage', 'steal', 'tamper', 'rosak', 'curi'])) {
     return 'Property Tampering';
   }
-  if (containsAny(normalized, ['hit', 'push', 'grab', 'beat', 'weapon', 'attack', 'physical'])) {
+  if (containsAny(normalized, ['hit', 'push', 'grab', 'beat', 'weapon', 'attack', 'physical', 'pukul', 'serang', 'pisau'])) {
     return 'Physical Intimidation';
   }
-  if (containsAny(normalized, ['harass', 'bully', 'insult', 'mock', 'rumor', 'threat'])) {
+  if (containsAny(normalized, ['harass', 'bully', 'insult', 'mock', 'rumor', 'threat', 'buli', 'ganggu', 'ugut', 'hina'])) {
     return 'Verbal Harassment';
   }
   return 'Other';
@@ -52,22 +73,27 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
 
   const cleaned = rawInput.trim();
   const normalized = cleaned.toLowerCase();
+  const isBM = isBahasaMelayu(normalized);
   const reportCategory = inferReportCategory(normalized);
 
   if (containsAny(normalized, LEVEL_5_KEYWORDS)) {
     return {
       urgencyLevel: 5,
       riskLabel: 'CRITICAL THREAT',
-      detectedCategory: 'Immediate Physical Danger / Self-Harm Crisis',
+      detectedCategory: isBM
+        ? 'Bahaya Fizikal Segera / Krisis Kecemasan'
+        : 'Immediate Physical Danger / Self-Harm Crisis',
       reportCategory: 'Physical Intimidation',
       reportSummary: `Critical safety incident reported via SafeSpace Chatbot: "${cleaned}"`,
-      botReply:
-        'Your immediate safety comes first. Based on what you shared, this is a critical emergency. Please trigger SOS immediately or call emergency services so campus security and responders can locate you right away.',
+      botReply: isBM
+        ? 'Keselamatan anda adalah keutamaan kami. Situasi ini merupakan kecemasan kritikal. Sila aktifkan SOS dengan segera atau hubungi 999 supaya keselamatan kampus dapat membantu anda sekarang.'
+        : 'Your immediate safety comes first. Based on what you shared, this is a critical emergency. Please trigger SOS immediately or call emergency services so campus security and responders can locate you right away.',
       actionType: 'SOS_EMERGENCY',
-      actionTitle: 'Immediate Emergency Intervention Required',
-      actionDescription:
-        'Activate live GPS SOS routing to notify Campus Security and trusted contacts, or dial 999 immediately.',
-      primaryButtonLabel: '🚨 Open SOS & Emergency Routing',
+      actionTitle: isBM ? 'Tindakan Kecemasan Segera Diperlukan' : 'Immediate Emergency Intervention Required',
+      actionDescription: isBM
+        ? 'Aktifkan laluan GPS SOS untuk memaklumkan Keselamatan Kampus dan kenalan dipercayai, atau dail 999 segera.'
+        : 'Activate live GPS SOS routing to notify Campus Security and trusted contacts, or dial 999 immediately.',
+      primaryButtonLabel: isBM ? '🚨 Buka SOS & Laluan Kecemasan' : '🚨 Open SOS & Emergency Routing',
       targetRoute: '/sos',
       helplineNumber: '999',
     };
@@ -77,16 +103,20 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
     return {
       urgencyLevel: 4,
       riskLabel: 'HIGH RISK',
-      detectedCategory: 'Physical Intimidation / Stalking / Coercion',
+      detectedCategory: isBM
+        ? 'Ugutan Fizikal / Mengekori / Paksaan'
+        : 'Physical Intimidation / Stalking / Coercion',
       reportCategory,
       reportSummary: `High-risk safety concern reported via SafeSpace Chatbot: "${cleaned}"`,
-      botReply:
-        'I hear you, and you do not have to handle this alone. Move to a well-lit public area or verified campus safe zone. If you feel in immediate danger, activate SOS or start background evidence recording discreetly.',
+      botReply: isBM
+        ? 'Saya faham situasi anda dan anda tidak bersendirian. Sila bergerak ke kawasan awam yang terang atau zon selamat kampus. Jika anda rasa terancam, aktifkan SOS sekarang.'
+        : 'I hear you, and you do not have to handle this alone. Move to a well-lit public area or verified campus safe zone. If you feel in immediate danger, activate SOS or start background evidence recording discreetly.',
       actionType: 'SOS_EMERGENCY',
-      actionTitle: 'High-Priority Safety Action',
-      actionDescription:
-        'Use SOS Escape Mode to navigate to the nearest safe haven or alert your trusted contacts.',
-      primaryButtonLabel: '🛡️ Go to SOS Safe Routing',
+      actionTitle: isBM ? 'Tindakan Keselamatan Keutamaan Tinggi' : 'High-Priority Safety Action',
+      actionDescription: isBM
+        ? 'Gunakan Mod Kecemasan SOS untuk ke zon selamat terdekat atau maklumkan kenalan dipercayai.'
+        : 'Use SOS Escape Mode to navigate to the nearest safe haven or alert your trusted contacts.',
+      primaryButtonLabel: isBM ? '🛡️ Pergi ke Laluan Selamat SOS' : '🛡️ Go to SOS Safe Routing',
       targetRoute: '/sos',
     };
   }
@@ -95,16 +125,20 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
     return {
       urgencyLevel: 3,
       riskLabel: 'MODERATE RISK',
-      detectedCategory: 'Verbal Harassment / Cyberbullying / Bullying',
+      detectedCategory: isBM
+        ? 'Gangguan Lisan / Buli Siber / Buli'
+        : 'Verbal Harassment / Cyberbullying / Bullying',
       reportCategory,
       reportSummary: `Harassment/bullying incident reported via SafeSpace Chatbot: "${cleaned}"`,
-      botReply:
-        'Thank you for speaking up. What you are experiencing is serious, and preserving unedited proof is important. You can capture audio/video with SHA-256 verification or submit a confidential Digital Record to university authorities.',
+      botReply: isBM
+        ? 'Terima kasih kerana berkongsi perkara ini. Apa yang anda alami adalah serius dan menyimpan bukti sahih amat penting. Anda boleh merakam bukti dengan pengesahan SHA-256 atau menghantar laporan rasmi.'
+        : 'Thank you for speaking up. What you are experiencing is serious, and preserving unedited proof is important. You can capture audio/video with SHA-256 verification or submit a confidential Digital Record to university authorities.',
       actionType: 'EVIDENCE_CAPTURE',
-      actionTitle: 'Preserve Proof & Document Incident',
-      actionDescription:
-        'Record tamper-evident audio/video or compile screenshots into a formal Digital Record.',
-      primaryButtonLabel: '🎙️ Capture Tamper-Proof Evidence',
+      actionTitle: isBM ? 'Simpan Bukti & Dokumentasikan Insiden' : 'Preserve Proof & Document Incident',
+      actionDescription: isBM
+        ? 'Rakam audio/video kalis gangguan atau simpan bukti untuk laporan rasmi universiti.'
+        : 'Record tamper-evident audio/video or compile screenshots into a formal Digital Record.',
+      primaryButtonLabel: isBM ? '🎙️ Rakam Bukti Kalis Gangguan' : '🎙️ Capture Tamper-Proof Evidence',
       targetRoute: '/evidence',
     };
   }
@@ -113,16 +147,20 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
     return {
       urgencyLevel: 2,
       riskLabel: 'EMOTIONAL DISTRESS',
-      detectedCategory: 'Psychological Stress / Wellbeing Support',
+      detectedCategory: isBM
+        ? 'Tekanan Emosi / Sokongan Kesejahteraan'
+        : 'Psychological Stress / Wellbeing Support',
       reportCategory: 'Other',
       reportSummary: `Wellbeing / distress support inquiry: "${cleaned}"`,
-      botReply:
-        'It is completely understandable to feel overwhelmed right now. Take a slow breath—you are in a safe, confidential space. Speaking with a trained campus counselor can help you process this with proper support.',
+      botReply: isBM
+        ? 'Perasaan tertekan atau cemas dalam situasi ini adalah perkara biasa. Tarik nafas perlahan—anda berada di ruang yang selamat dan sulit. Berbincang dengan kaunselor boleh membantu anda.'
+        : 'It is completely understandable to feel overwhelmed right now. Take a slow breath—you are in a safe, confidential space. Speaking with a trained campus counselor can help you process this with proper support.',
       actionType: 'COUNSELING_SUPPORT',
-      actionTitle: 'USM Student Counseling & Wellbeing Support',
-      actionDescription:
-        'Connect confidentially with Bahagian Hal Ehwal Pembangunan Pelajar & Alumni (BHEPA) counseling services or Befrienders.',
-      primaryButtonLabel: '📞 Call Befrienders 24/7 Helpline',
+      actionTitle: isBM ? 'Sokongan Kaunseling & Kesejahteraan Pelajar USM' : 'USM Student Counseling & Wellbeing Support',
+      actionDescription: isBM
+        ? 'Hubungi perkhidmatan kaunseling BHEPA USM atau talian bantuan 24/7 Befrienders secara sulit.'
+        : 'Connect confidentially with Bahagian Hal Ehwal Pembangunan Pelajar & Alumni (BHEPA) counseling services or Befrienders.',
+      primaryButtonLabel: isBM ? '📞 Hubungi Talian Befrienders 24/7' : '📞 Call Befrienders 24/7 Helpline',
       helplineNumber: '03-76272929',
     };
   }
@@ -130,16 +168,20 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
   return {
     urgencyLevel: 1,
     riskLabel: 'LOW RISK / GUIDANCE',
-    detectedCategory: 'General Inquiry / Preventive Safety',
+    detectedCategory: isBM
+      ? 'Pertanyaan Umum / Pencegahan Keselamatan'
+      : 'General Inquiry / Preventive Safety',
     reportCategory,
     reportSummary: cleaned.length >= 15 ? cleaned : `Student inquiry logged via SafeSpace Chatbot: "${cleaned}"`,
-    botReply:
-      'I am here 24/7 whenever you want to talk, ask about campus safety procedures, or figure out your next steps. You can share more details about what happened or explore our reporting and support options below.',
+    botReply: isBM
+      ? 'Saya sedia membantu 24/7 jika anda ingin berbincang, bertanya tentang prosedur keselamatan kampus, atau membuat laporan insiden.'
+      : 'I am here 24/7 whenever you want to talk, ask about campus safety procedures, or figure out your next steps. You can share more details about what happened or explore our reporting and support options below.',
     actionType: 'INCIDENT_REPORT',
-    actionTitle: 'Explore SafeSpace Reporting & Support',
-    actionDescription:
-      'If you wish to log a concern or review your submitted cases, you can open the Incident Reporting module anytime.',
-    primaryButtonLabel: '📋 Open Pre-Filled Incident Report',
+    actionTitle: isBM ? 'Terokai Pelaporan & Sokongan SafeSpace' : 'Explore SafeSpace Reporting & Support',
+    actionDescription: isBM
+      ? 'Jika anda ingin merekodkan aduan, anda boleh membuka modul Pelaporan Insiden pada bila-bila masa.'
+      : 'If you wish to log a concern or review your submitted cases, you can open the Incident Reporting module anytime.',
+    primaryButtonLabel: isBM ? '📋 Buka Borang Laporan Pra-Isi' : '📋 Open Pre-Filled Incident Report',
     targetRoute: '/reports',
   };
 }
