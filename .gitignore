@@ -25,3 +25,9 @@ serviceAccountKey.json
 # System files
 .DS_Store
 Thumbs.db
+
+# Python / FastAPI backend
+.env
+venv/
+__pycache__/
+*.py[cod]

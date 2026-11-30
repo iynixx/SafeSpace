@@ -3,7 +3,7 @@ import { TriageAssessment } from './chatbotTypes';
 import { analyzeUserMessage } from './triageEngine';
 
 const HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
-const CHATBOT_API_BASE_URL = `http://${HOST}:8000/api/chatbot`;
+const CHATBOT_API_BASE_URL = 'http://localhost:8000/api/chatbot';
 
 export interface TriageResponse {
   assessment: TriageAssessment;

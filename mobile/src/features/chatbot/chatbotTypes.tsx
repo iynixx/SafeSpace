@@ -6,10 +6,20 @@ export type RecommendedActionType =
   | 'INCIDENT_REPORT'
   | 'SOS_EMERGENCY';
 
+export type ReportCategoryOption =
+  | 'Verbal Harassment'
+  | 'Cyberbullying'
+  | 'Physical Intimidation'
+  | 'Stalking / Following'
+  | 'Property Tampering'
+  | 'Other';
+
 export interface TriageAssessment {
   urgencyLevel: UrgencyLevel;
   riskLabel: string;
   detectedCategory: string;
+  reportCategory?: ReportCategoryOption;
+  reportSummary?: string;
   botReply: string;
   actionType: RecommendedActionType;
   actionTitle: string;
@@ -25,4 +35,12 @@ export interface ChatMessage {
   text: string;
   timestamp: string;
   assessment?: TriageAssessment;
+}
+
+export interface ChatSession {
+  id: string;
+  title: string;
+  updatedAt: string;
+  highestUrgency?: UrgencyLevel;
+  messages: ChatMessage[];
 }

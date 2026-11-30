@@ -36,6 +36,15 @@ class TriageAssessmentSchema(BaseModel):
     urgencyLevel: int = Field(..., ge=1, le=5, description="Risk level from 1 (low) to 5 (critical emergency)")
     riskLabel: str = Field(..., description="Short uppercase label e.g. LOW RISK, EMOTIONAL DISTRESS, MODERATE RISK, HIGH RISK, CRITICAL THREAT")
     detectedCategory: str = Field(..., description="Brief category of the issue")
+    reportCategory: Literal[
+        "Verbal Harassment",
+        "Cyberbullying",
+        "Physical Intimidation",
+        "Stalking / Following",
+        "Property Tampering",
+        "Other",
+    ] = Field(..., description="Closest matching category for the SafeSpace Incident Report form")
+    reportSummary: str = Field(..., description="Objective 1-2 sentence formal summary suitable for pre-filling an incident report")
     botReply: str = Field(..., description="Empathetic, calm, concise 2-3 sentence first-responder reply")
     actionType: Literal["COUNSELING_SUPPORT", "EVIDENCE_CAPTURE", "INCIDENT_REPORT", "SOS_EMERGENCY"]
     actionTitle: str
@@ -53,6 +62,10 @@ Analyze the student's message and classify urgency from 1 to 5:
 - Level 3 (MODERATE RISK): Bullying, cyberbullying, verbal harassment, blackmail needing proof -> actionType="EVIDENCE_CAPTURE", targetRoute="/evidence", helplineNumber=null.
 - Level 2 (EMOTIONAL DISTRESS): Anxiety, stress, panic, loneliness without physical threat -> actionType="COUNSELING_SUPPORT", targetRoute=null, helplineNumber="03-76272929".
 - Level 1 (LOW RISK): General safety questions or guidance -> actionType="INCIDENT_REPORT", targetRoute="/reports", helplineNumber=null.
+
+Also map reportCategory to the closest match among:
+"Verbal Harassment", "Cyberbullying", "Physical Intimidation", "Stalking / Following", "Property Tampering", or "Other",
+and write a concise, objective reportSummary (1-2 sentences) describing what happened for an incident dossier.
 Respond warmly, clearly, and without judgment.
 """
 
