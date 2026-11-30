@@ -1,10 +1,11 @@
-import React, { ComponentRef, useRef, useState } from 'react';
+import React, { ComponentRef, useEffect, useRef, useState } from 'react';
 import { authService } from '../../services/authService';
 import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Linking,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -15,8 +16,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ChatMessage, TriageAssessment, UrgencyLevel } from './chatbotTypes';
+import {
+  ChatMessage,
+  ChatSession,
+  TriageAssessment,
+  UrgencyLevel,
+} from './chatbotTypes';
 import { evaluateDistressMessage } from './chatbotApi';
+import { loadChatSessions, saveChatSessions } from './chatHistoryStore';
 
 const QUICK_PROMPTS = [
   'Someone is following me back to hostel',
@@ -32,6 +39,25 @@ function createWelcomeMessage(): ChatMessage {
     text: 'Hello, I am your SafeSpace 24/7 First Responder. Everything you share here is confidential. Tell me what happened or how you are feeling, and I will assess the situation and guide you to the right support.',
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };
+}
+
+function createNewSession(): ChatSession {
+  return {
+    id: `session-${Date.now()}`,
+    title: 'New Conversation',
+    updatedAt: new Date().toLocaleString([], {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }),
+    messages: [createWelcomeMessage()],
+  };
+}
+
+function buildSessionTitle(firstUserText: string): string {
+  const clean = firstUserText.trim().replace(/\s+/g, ' ');
+  return clean.length > 36 ? `${clean.slice(0, 36)}...` : clean;
 }
 
 function getUrgencyBadgeStyle(level: UrgencyLevel) {
@@ -52,11 +78,74 @@ function getUrgencyBadgeStyle(level: UrgencyLevel) {
 export default function ChatbotScreen() {
   const router = useRouter();
   const scrollViewRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const currentUserId = authService.getCurrentUser()?.userId || 'USR-STUDENT-01';
 
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string>('');
   const [messages, setMessages] = useState<ChatMessage[]>([createWelcomeMessage()]);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+
   const [inputText, setInputText] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [engineMode, setEngineMode] = useState<'LIVE_AI' | 'LOCAL_FALLBACK'>('LOCAL_FALLBACK');
+
+  // Load saved local chat sessions on mount
+  useEffect(() => {
+    let mounted = true;
+    loadChatSessions(currentUserId).then((stored) => {
+      if (!mounted) return;
+      if (stored.length > 0) {
+        setSessions(stored);
+        setActiveSessionId(stored[0].id);
+        setMessages(stored[0].messages);
+      } else {
+        const fresh = createNewSession();
+        setSessions([fresh]);
+        setActiveSessionId(fresh.id);
+        setMessages(fresh.messages);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [currentUserId]);
+
+  const persistCurrentSession = (
+    updatedMessages: ChatMessage[],
+    latestAssessment?: TriageAssessment
+  ) => {
+    const firstUserMsg = updatedMessages.find((m) => m.sender === 'user');
+    const nowLabel = new Date().toLocaleString([], {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    setSessions((prev) => {
+      const targetId = activeSessionId || `session-${Date.now()}`;
+      const existing = prev.find((s) => s.id === targetId);
+      const nextHighest = latestAssessment
+        ? (Math.max(
+            existing?.highestUrgency ?? 1,
+            latestAssessment.urgencyLevel
+          ) as UrgencyLevel)
+        : existing?.highestUrgency;
+
+      const updatedSession: ChatSession = {
+        id: targetId,
+        title: firstUserMsg ? buildSessionTitle(firstUserMsg.text) : 'New Conversation',
+        updatedAt: nowLabel,
+        highestUrgency: nextHighest,
+        messages: updatedMessages,
+      };
+
+      const others = prev.filter((s) => s.id !== targetId);
+      const nextList = [updatedSession, ...others];
+      void saveChatSessions(currentUserId, nextList);
+      return nextList;
+    });
+  };
 
   const scrollToBottom = () => {
     setTimeout(() => {
@@ -64,10 +153,73 @@ export default function ChatbotScreen() {
     }, 100);
   };
 
-  const handleResetChat = () => {
+  const handleStartNewChat = () => {
     if (isAnalyzing) return;
-    setMessages([createWelcomeMessage()]);
+    const fresh = createNewSession();
+    setActiveSessionId(fresh.id);
+    setMessages(fresh.messages);
     setInputText('');
+    setShowHistoryModal(false);
+
+    setSessions((prev) => {
+      // Avoid stacking multiple empty "New Conversation" entries
+      const nonEmpty = prev.filter((s) => s.messages.some((m) => m.sender === 'user'));
+      const nextList = [fresh, ...nonEmpty];
+      void saveChatSessions(currentUserId, nextList);
+      return nextList;
+    });
+  };
+
+  const handleSelectSession = (session: ChatSession) => {
+    if (isAnalyzing) return;
+    setActiveSessionId(session.id);
+    setMessages(session.messages);
+    setShowHistoryModal(false);
+    scrollToBottom();
+  };
+
+  const handleDeleteSession = (sessionId: string) => {
+    const remaining = sessions.filter((s) => s.id !== sessionId);
+    if (remaining.length === 0) {
+      const fresh = createNewSession();
+      setSessions([fresh]);
+      setActiveSessionId(fresh.id);
+      setMessages(fresh.messages);
+      void saveChatSessions(currentUserId, [fresh]);
+      return;
+    }
+
+    setSessions(remaining);
+    void saveChatSessions(currentUserId, remaining);
+
+    if (sessionId === activeSessionId) {
+      setActiveSessionId(remaining[0].id);
+      setMessages(remaining[0].messages);
+    }
+  };
+
+  const handleClearAllHistory = () => {
+    const fresh = createNewSession();
+    setSessions([fresh]);
+    setActiveSessionId(fresh.id);
+    setMessages(fresh.messages);
+    setShowHistoryModal(false);
+    void saveChatSessions(currentUserId, [fresh]);
+  };
+
+  const navigateToPrefilledReport = (assessment?: TriageAssessment, fallbackText?: string) => {
+    const summaryText =
+      assessment?.reportSummary ||
+      fallbackText ||
+      'Incident reported via SafeSpace 24/7 First Responder Chatbot.';
+
+    router.push({
+      pathname: '/reports',
+      params: {
+        prefillCategory: assessment?.reportCategory || 'Other',
+        prefillDescription: summaryText,
+      },
+    } as any);
   };
 
   const handleSendMessage = async (presetText?: string) => {
@@ -81,9 +233,11 @@ export default function ChatbotScreen() {
       text: trimmed,
       timestamp: now,
     };
-    const currentUserId = authService.getCurrentUser()?.userId || 'USR-STUDENT-01';
 
-    setMessages((prev) => [...prev, userMsg]);
+    const withUserMsg = [...messages, userMsg];
+    setMessages(withUserMsg);
+    persistCurrentSession(withUserMsg);
+
     if (!presetText) setInputText('');
     setIsAnalyzing(true);
     scrollToBottom();
@@ -99,17 +253,19 @@ export default function ChatbotScreen() {
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         assessment,
       };
-      setMessages((prev) => [...prev, botMsg]);
+      const withBotMsg = [...withUserMsg, botMsg];
+      setMessages(withBotMsg);
+      persistCurrentSession(withBotMsg, assessment);
     } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          sender: 'bot',
-          text: 'I encountered an issue analyzing your message. If you are in danger, please tap SOS or dial 999 immediately.',
-          timestamp: now,
-        },
-      ]);
+      const errMsg: ChatMessage = {
+        id: `err-${Date.now()}`,
+        sender: 'bot',
+        text: 'I encountered an issue analyzing your message. If you are in danger, please tap SOS or dial 999 immediately.',
+        timestamp: now,
+      };
+      const withErr = [...withUserMsg, errMsg];
+      setMessages(withErr);
+      persistCurrentSession(withErr);
     } finally {
       setIsAnalyzing(false);
       scrollToBottom();
@@ -117,6 +273,11 @@ export default function ChatbotScreen() {
   };
 
   const handleActionPress = async (assessment: TriageAssessment) => {
+    if (assessment.targetRoute === '/reports') {
+      navigateToPrefilledReport(assessment);
+      return;
+    }
+
     if (assessment.targetRoute) {
       router.push(assessment.targetRoute as any);
       return;
@@ -145,7 +306,7 @@ export default function ChatbotScreen() {
         style={styles.flexContainer}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Top Confidential Status Banner with Reset Button */}
+        {/* Top Confidential Status Banner with History & New Chat Buttons */}
         <View style={styles.headerBanner}>
           <View style={styles.headerRow}>
             <View style={{ flex: 1, paddingRight: 8 }}>
@@ -160,15 +321,27 @@ export default function ChatbotScreen() {
               </Text>
             </View>
 
-            <Pressable
-              style={[styles.resetBtn, isAnalyzing && { opacity: 0.5 }]}
-              onPress={handleResetChat}
-              disabled={isAnalyzing}
-              accessibilityRole="button"
-              accessibilityLabel="Reset chat conversation"
-            >
-              <Text style={styles.resetBtnText}>↺ New Chat</Text>
-            </Pressable>
+            <View style={styles.headerActions}>
+              <Pressable
+                style={[styles.historyBtn, isAnalyzing && { opacity: 0.5 }]}
+                onPress={() => setShowHistoryModal(true)}
+                disabled={isAnalyzing}
+                accessibilityRole="button"
+                accessibilityLabel="View chat history"
+              >
+                <Text style={styles.historyBtnText}>☰ History ({sessions.length})</Text>
+              </Pressable>
+
+              <Pressable
+                style={[styles.resetBtn, isAnalyzing && { opacity: 0.5 }]}
+                onPress={handleStartNewChat}
+                disabled={isAnalyzing}
+                accessibilityRole="button"
+                accessibilityLabel="Start new chat"
+              >
+                <Text style={styles.resetBtnText}>+ New</Text>
+              </Pressable>
+            </View>
           </View>
         </View>
 
@@ -191,7 +364,6 @@ export default function ChatbotScreen() {
                 style={[styles.messageWrapper, isUser ? styles.userWrapper : styles.botWrapper]}
               >
                 <View style={[styles.bubble, isUser ? styles.userBubble : styles.botBubble]}>
-                  {/* Urgency Score Header inside Bot Reply */}
                   {!isUser && msg.assessment && badgeColors && (
                     <View
                       style={[
@@ -251,15 +423,15 @@ export default function ChatbotScreen() {
                       </Text>
                     </Pressable>
 
-                    {/* Secondary Quick-Switch Buttons for Moderate/High Risk */}
-                    {msg.assessment.urgencyLevel === 3 && (
+                    {/* Pre-Filled Incident Report Handoff for Levels 3 & 4 */}
+                    {(msg.assessment.urgencyLevel === 3 || msg.assessment.urgencyLevel === 4) && (
                       <Pressable
                         style={styles.secondaryActionBtn}
-                        onPress={() => router.push('/reports' as any)}
+                        onPress={() => navigateToPrefilledReport(msg.assessment)}
                         accessibilityRole="button"
                       >
                         <Text style={styles.secondaryActionBtnText}>
-                          📋 Or File Formal Incident Report
+                          📋 Draft Pre-Filled Incident Report ({msg.assessment.reportCategory || 'Report'})
                         </Text>
                       </Pressable>
                     )}
@@ -329,6 +501,96 @@ export default function ChatbotScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      {/* Gemini-Style Local Chat History Modal */}
+      <Modal
+        visible={showHistoryModal}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShowHistoryModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.historyModalCard}>
+            <View style={styles.historyModalHeader}>
+              <View>
+                <Text style={styles.historyModalTitle}>Saved Conversations</Text>
+                <Text style={styles.historyModalSubtitle}>
+                  Stored privately on this device only
+                </Text>
+              </View>
+              <Pressable
+                style={styles.closeModalBtn}
+                onPress={() => setShowHistoryModal(false)}
+              >
+                <Text style={styles.closeModalBtnText}>✕</Text>
+              </Pressable>
+            </View>
+
+            <Pressable style={styles.newChatBannerBtn} onPress={handleStartNewChat}>
+              <Text style={styles.newChatBannerBtnText}>+ Start New Confidential Chat</Text>
+            </Pressable>
+
+            <ScrollView style={styles.historyListScroll}>
+              {sessions.map((session) => {
+                const isCurrent = session.id === activeSessionId;
+                const badgeStyle = session.highestUrgency
+                  ? getUrgencyBadgeStyle(session.highestUrgency)
+                  : null;
+
+                return (
+                  <View
+                    key={session.id}
+                    style={[
+                      styles.sessionRow,
+                      isCurrent && styles.sessionRowActive,
+                    ]}
+                  >
+                    <Pressable
+                      style={styles.sessionInfoArea}
+                      onPress={() => handleSelectSession(session)}
+                    >
+                      <Text style={styles.sessionTitle} numberOfLines={1}>
+                        {session.title}
+                      </Text>
+                      <View style={styles.sessionMetaRow}>
+                        <Text style={styles.sessionDate}>{session.updatedAt}</Text>
+                        {session.highestUrgency && badgeStyle && (
+                          <View
+                            style={[
+                              styles.miniRiskPill,
+                              {
+                                backgroundColor: badgeStyle.bg,
+                                borderColor: badgeStyle.border,
+                              },
+                            ]}
+                          >
+                            <Text style={[styles.miniRiskText, { color: badgeStyle.text }]}>
+                              Level {session.highestUrgency}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    </Pressable>
+
+                    <Pressable
+                      style={styles.deleteSessionBtn}
+                      onPress={() => handleDeleteSession(session.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Delete conversation"
+                    >
+                      <Text style={styles.deleteSessionText}>Delete</Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </ScrollView>
+
+            <Pressable style={styles.clearAllBtn} onPress={handleClearAllHistory}>
+              <Text style={styles.clearAllBtnText}>Clear All Chat History (Quick Wipe)</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -345,7 +607,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#E0F2F1',
     borderBottomWidth: 1,
     borderBottomColor: '#80CBC4',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 10,
   },
   headerRow: {
@@ -374,17 +636,33 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#00695C',
   },
-  resetBtn: {
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  historyBtn: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#247D78',
+    borderColor: '#00695C',
     borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  historyBtnText: {
+    color: '#004D40',
+    fontSize: 11,
+    fontWeight: 'bold',
+  },
+  resetBtn: {
+    backgroundColor: '#247D78',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
   resetBtnText: {
-    color: '#247D78',
-    fontSize: 12,
+    color: '#FFFFFF',
+    fontSize: 11,
     fontWeight: 'bold',
   },
   chatScroll: {
@@ -595,6 +873,135 @@ const styles = StyleSheet.create({
   sendBtnText: {
     color: '#FFFFFF',
     fontSize: 14,
+    fontWeight: 'bold',
+  },
+  // History Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  historyModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 18,
+    maxHeight: '78%',
+  },
+  historyModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  historyModalTitle: {
+    fontSize: 17,
+    fontWeight: 'bold',
+    color: '#172A3A',
+  },
+  historyModalSubtitle: {
+    fontSize: 12,
+    color: '#546E7A',
+    marginTop: 2,
+  },
+  closeModalBtn: {
+    backgroundColor: '#F1F5F9',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeModalBtnText: {
+    fontSize: 15,
+    color: '#334155',
+    fontWeight: 'bold',
+  },
+  newChatBannerBtn: {
+    backgroundColor: '#E0F2F1',
+    borderColor: '#247D78',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  newChatBannerBtnText: {
+    color: '#004D40',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  historyListScroll: {
+    maxHeight: 320,
+    marginBottom: 12,
+  },
+  sessionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
+  },
+  sessionRowActive: {
+    backgroundColor: '#F0FDF9',
+    borderColor: '#247D78',
+  },
+  sessionInfoArea: {
+    flex: 1,
+    paddingRight: 8,
+  },
+  sessionTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1E293B',
+    marginBottom: 4,
+  },
+  sessionMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sessionDate: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  miniRiskPill: {
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  miniRiskText: {
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
+  deleteSessionBtn: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  deleteSessionText: {
+    color: '#B91C1C',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  clearAllBtn: {
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  clearAllBtnText: {
+    color: '#B91C1C',
+    fontSize: 12,
     fontWeight: 'bold',
   },
 });

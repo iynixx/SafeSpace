@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { reportStyles as styles } from '../styles/reportStyles';
 import EvidencePickerModal from '../features/report/EvidencePickerModal';
 import {
@@ -55,6 +55,24 @@ export default function ReportsScreen() {
   const [category, setCategory] = useState(INCIDENT_CATEGORIES[0]);
   const [locationText, setLocationText] = useState('');
   const [description, setDescription] = useState('');
+
+  // Pre-fill category & description when navigated from Module 3 NLP Triage Chatbot
+  const params = useLocalSearchParams<{
+    prefillCategory?: string;
+    prefillDescription?: string;
+  }>();
+
+  useEffect(() => {
+    if (
+      params.prefillCategory &&
+      INCIDENT_CATEGORIES.includes(params.prefillCategory)
+    ) {
+      setCategory(params.prefillCategory);
+    }
+    if (params.prefillDescription) {
+      setDescription(params.prefillDescription);
+    }
+  }, [params.prefillCategory, params.prefillDescription]);
 
   // Validation & Modals
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
