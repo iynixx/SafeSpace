@@ -36,7 +36,7 @@ function createWelcomeMessage(): ChatMessage {
   return {
     id: `welcome-${Date.now()}`,
     sender: 'bot',
-    text: 'Hello, I am your SafeSpace 24/7 First Responder. Everything you share here is confidential. Tell me what happened or how you are feeling (in English or Bahasa Melayu), and I will assess the situation and guide you to the right support.',
+    text: 'Hello, I am your SafeSpace 24/7 First Responder. Everything you share here is confidential. Tell me what happened or how you are feeling (in English or Bahasa Malaysia), and I will assess the situation and guide you to the right support.',
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };
 }
