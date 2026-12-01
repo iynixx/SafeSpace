@@ -398,7 +398,7 @@ export default function ChatbotScreen() {
                 </View>
 
                 {/* Dynamic Action & Emergency Routing Card */}
-                {!isUser && msg.assessment && (
+                {!isUser && msg.assessment && msg.assessment.urgencyLevel >= 2 && (
                   <View
                     style={[
                       styles.actionCard,
@@ -427,7 +427,23 @@ export default function ChatbotScreen() {
                         {msg.assessment.primaryButtonLabel}
                       </Text>
                     </Pressable>
-
+                      {/* Two Counseling Helplines for Level 2 (Befrienders 24/7 + USM Unit Kaunseling) */}
+                      {msg.assessment.actionType === 'COUNSELING_SUPPORT' && (
+                      <Pressable
+                        style={styles.secondaryActionBtn}
+                        onPress={() =>
+                          void handleDirectCall(
+                            msg.assessment!.secondaryHelplineNumber || '04-6535836'
+                          )
+                        }
+                        accessibilityRole="button"
+                      >
+                        <Text style={styles.secondaryActionBtnText}>
+                          {msg.assessment.secondaryButtonLabel ||
+                            '🏫 Call USM Unit Kaunseling (04-6535836)'}
+                        </Text>
+                      </Pressable>
+                    )}
                     {/* Pre-Filled Incident Report Handoff for Levels 3 & 4 */}
                     {(msg.assessment.urgencyLevel === 3 || msg.assessment.urgencyLevel === 4) && (
                       <Pressable

@@ -4,7 +4,7 @@ const LEVEL_5_KEYWORDS = [
   'kill', 'weapon', 'knife', 'beat', 'beating', 'bleeding', 'attack',
   'attacking', 'choke', 'kidnap', 'suicide', 'hurt myself', 'end my life',
   'trapped', 'assault', 'rape', 'emergency', 'help me now', 'danger right now',
-  // Bahasa Melayu
+  // Bahasa Malaysia
   'bunuh', 'senjata', 'pisau', 'pukul', 'berdarah', 'serang', 'cekik',
   'culik', 'bunuh diri', 'cederakan diri', 'terperangkap', 'rogol', 'kecemasan', 'tolong sekarang',
 ];
@@ -13,16 +13,16 @@ const LEVEL_4_KEYWORDS = [
   'follow', 'following me', 'stalk', 'stalking', 'threat', 'threaten',
   'cornered', 'unsafe', 'scared to walk', 'waiting outside', 'hit',
   'push', 'grab', 'extort', 'blackmail', 'violence', 'hazing',
-  // Bahasa Melayu
+  // Bahasa Malaysia
   'ikut', 'mengekori', 'intip', 'mengintip', 'ugut', 'ugutan', 'mengugut',
   'tidak selamat', 'tak selamat', 'takut balik', 'tunggu di luar', 'peras ugut', 'keganasan',
 ];
 
 const LEVEL_3_KEYWORDS = [
-  'bully', 'bullying', 'cyberbully', 'harass', 'harassment', 'screenshot',
-  'message', 'group chat', 'rumor', 'spread', 'insult', 'mock', 'evidence',
+  'bully', 'bullied', 'bullying', 'cyberbully', 'cyberbullied', 'harass', 'harassed', 'harassment',
+  'screenshot', 'message', 'group chat', 'rumor', 'spread', 'insult', 'mock', 'evidence',
   'record', 'proof', 'report', 'intimidat', 'coerce',
-  // Bahasa Melayu
+  // Bahasa Malaysia
   'buli', 'buli siber', 'ganggu', 'gangguan', 'tangkapan layar', 'fitnah',
   'sebarkan', 'hina', 'ejek', 'bukti', 'rakam', 'lapor', 'laporan',
 ];
@@ -31,7 +31,7 @@ const LEVEL_2_KEYWORDS = [
   'anxious', 'anxiety', 'stress', 'stressed', 'depressed', 'lonely',
   'isolated', 'cry', 'crying', 'panic', 'overwhelmed', 'afraid', 'worried',
   'counsel', 'cant sleep', "can't sleep",
-  // Bahasa Melayu
+  // Bahasa Malaysia
   'risau', 'cemas', 'tertekan', 'stres', 'murung', 'sunyi', 'menangis',
   'panik', 'takut', 'kaunseling', 'tidak boleh tidur', 'tak boleh tidur',
 ];
@@ -50,7 +50,7 @@ function isBahasaMelayu(normalized: string): boolean {
 }
 
 function inferReportCategory(normalized: string): ReportCategoryOption {
-  if (containsAny(normalized, ['cyberbully', 'buli siber', 'group chat', 'online', 'screenshot', 'social media'])) {
+  if (containsAny(normalized, ['cyberbully', 'cyberbullied', 'buli siber', 'group chat', 'online', 'screenshot', 'social media'])) {
     return 'Cyberbullying';
   }
   if (containsAny(normalized, ['follow', 'stalk', 'ikut', 'mengekori', 'intip'])) {
@@ -153,15 +153,23 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
       reportCategory: 'Other',
       reportSummary: `Wellbeing / distress support inquiry: "${cleaned}"`,
       botReply: isBM
-        ? 'Perasaan tertekan atau cemas dalam situasi ini adalah perkara biasa. Tarik nafas perlahan—anda berada di ruang yang selamat dan sulit. Berbincang dengan kaunselor boleh membantu anda.'
-        : 'It is completely understandable to feel overwhelmed right now. Take a slow breath—you are in a safe, confidential space. Speaking with a trained campus counselor can help you process this with proper support.',
+        ? 'Perasaan tertekan atau cemas dalam situasi ini adalah perkara biasa. Tarik nafas perlahan—anda berada di ruang yang selamat dan sulit. Anda boleh hubungi talian 24/7 Befrienders atau Unit Kaunseling USM.'
+        : 'It is completely understandable to feel overwhelmed right now. Take a slow breath—you are in a safe, confidential space. You can reach Befrienders 24/7 anytime or contact USM Unit Kaunseling during office hours.',
       actionType: 'COUNSELING_SUPPORT',
-      actionTitle: isBM ? 'Sokongan Kaunseling & Kesejahteraan Pelajar USM' : 'USM Student Counseling & Wellbeing Support',
+      actionTitle: isBM
+        ? 'Sokongan Kaunseling & Talian Bantuan Emosi'
+        : 'Counseling & 24/7 Emotional Support Helplines',
       actionDescription: isBM
-        ? 'Hubungi perkhidmatan kaunseling BHEPA USM atau talian bantuan 24/7 Befrienders secara sulit.'
-        : 'Connect confidentially with Bahagian Hal Ehwal Pembangunan Pelajar & Alumni (BHEPA) counseling services or Befrienders.',
-      primaryButtonLabel: isBM ? '📞 Hubungi Talian Befrienders 24/7' : '📞 Call Befrienders 24/7 Helpline',
+        ? 'Hubungi Befrienders (24/7) untuk sokongan segera atau Unit Kaunseling BHEPA USM untuk sesi kaunseling kampus.'
+        : 'Call Befrienders (24/7) for immediate emotional support or USM Unit Kaunseling (BHEPA) for campus counseling.',
+      primaryButtonLabel: isBM
+        ? '📞 Befrienders 24/7 (03-76272929)'
+        : '📞 Call Befrienders 24/7 (03-76272929)',
       helplineNumber: '03-76272929',
+      secondaryButtonLabel: isBM
+        ? '🏫 Unit Kaunseling USM (04-6535836)'
+        : '🏫 Call USM Unit Kaunseling (04-6535836)',
+      secondaryHelplineNumber: '04-6535836',
     };
   }
 
@@ -182,6 +190,5 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
       ? 'Jika anda ingin merekodkan aduan, anda boleh membuka modul Pelaporan Insiden pada bila-bila masa.'
       : 'If you wish to log a concern or review your submitted cases, you can open the Incident Reporting module anytime.',
     primaryButtonLabel: isBM ? '📋 Buka Borang Laporan Pra-Isi' : '📋 Open Pre-Filled Incident Report',
-    targetRoute: '/reports',
   };
 }

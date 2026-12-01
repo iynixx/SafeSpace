@@ -1,7 +1,18 @@
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import { ChatMessage, TriageAssessment } from './chatbotTypes';
 import { analyzeUserMessage } from './triageEngine';
 
-const CHATBOT_API_BASE_URL = 'http://localhost:8000/api/chatbot';
+function getBackendBaseUrl(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.hostname) {
+    return `http://${window.location.hostname}:8000/api/chatbot`;
+  }
+  const debuggerHost = Constants.expoConfig?.hostUri;
+  const lanIp = debuggerHost ? debuggerHost.split(':')[0] : '10.0.2.2';
+  return `http://${lanIp}:8000/api/chatbot`;
+}
+
+const CHATBOT_API_BASE_URL = getBackendBaseUrl();
 
 export interface TriageResponse {
   assessment: TriageAssessment;
