@@ -1,0 +1,12 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Deny all direct client-side SDK reads/writes to Firestore.
+    // All SafeSpace data access goes through the authenticated Spring Boot backend
+    // using the Firebase Admin SDK, which enforces JWT authentication, roles, and ownership.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -55,13 +55,13 @@ export default function SecurityAdminDashboard({ onSwitchToStudent, onLogout }: 
     const res = await acknowledgeSOSApi(
       incident.incidentId,
       currentUser.fullName,
-      'Campus Patrol Unit Alpha dispatched to coordinates'
+      'Acknowledged in SafeSpace admin console'
     );
 
     if (res.success) {
       Alert.alert(
-        'Patrol Dispatched',
-        `Incident ${incident.incidentId} acknowledged. Student screen has been notified that your patrol is en route.`
+        'Incident Acknowledged',
+        `Incident ${incident.incidentId} has been marked as ACKNOWLEDGED in SafeSpace.`
       );
       void fetchActiveIncidents(true);
     } else {
@@ -81,11 +81,11 @@ export default function SecurityAdminDashboard({ onSwitchToStudent, onLogout }: 
 
   return (
     <ScrollView style={adminStyles.container} contentContainerStyle={adminStyles.content}>
-      {/* Security Header Banner */}
+      {/* Admin Header Banner */}
       <View style={adminStyles.headerCard}>
         <View style={adminStyles.topActionRow}>
           <View style={adminStyles.securityBadge}>
-            <Text style={adminStyles.securityBadgeText}>🛡️ USM SECURITY COMMAND</Text>
+            <Text style={adminStyles.securityBadgeText}>🛡️ SAFESPACE ADMIN CONSOLE</Text>
           </View>
           <View style={adminStyles.btnGroup}>
             {onSwitchToStudent && (
@@ -111,7 +111,7 @@ export default function SecurityAdminDashboard({ onSwitchToStudent, onLogout }: 
 
         <Text style={adminStyles.officerTitle}>Admin</Text>
         <Text style={adminStyles.officerSub}>
-          Campus Security Dispatcher • Active Monitoring Center
+          SafeSpace Incident Responder • Active Monitoring Console
         </Text>
       </View>
 

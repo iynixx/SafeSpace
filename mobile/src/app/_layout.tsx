@@ -28,6 +28,15 @@ export default function RootLayout() {
         }}
       />
 
+      {/* User Registration Screen */}
+      <Stack.Screen
+        name="signup"
+        options={{
+          headerShown: false,
+          gestureEnabled: true,
+        }}
+      />
+
       {/* SafeSpace Home Screen */}
       <Stack.Screen
         name="index"

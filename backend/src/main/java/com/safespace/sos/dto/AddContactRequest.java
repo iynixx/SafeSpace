@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 
 public class AddContactRequest {
-    @NotBlank(message = "studentId cannot be blank")
+    // Optional in body; always derived from authenticated JWT (mismatches rejected with 403)
     private String studentId;
 
     @NotBlank(message = "Contact name is required")

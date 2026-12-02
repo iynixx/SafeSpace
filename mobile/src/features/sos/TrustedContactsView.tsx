@@ -57,12 +57,10 @@ export default function TrustedContactsView({ studentId }: TrustedContactsViewPr
 
     setSubmitting(true);
     const res = await addTrustedContactApi({
-      studentId,
       name: name.trim(),
       phoneNumber: phone.trim(),
       relationship,
       consentGranted: consent,
-      fcmToken: `sample-token-${Date.now()}`,
     });
 
     if (res.success && res.data) {

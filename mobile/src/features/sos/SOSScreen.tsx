@@ -61,6 +61,7 @@ export default function SOSScreen() {
   const restoredSession = emergencySessionStore.getState();
 
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
+  const [backendStatusText, setBackendStatusText] = useState<string>('Connecting to backend...');
 
   // GPS state
   const [location, setLocation] = useState<GPSCoordinates | null>(restoredSession.location);
@@ -104,7 +105,7 @@ export default function SOSScreen() {
         if (res.data.status !== incidentStatus) {
           setIncidentStatus(res.data.status);
           if (res.data.status === 'ACKNOWLEDGED' && res.data.acknowledgedBy) {
-            setAlertNotice(`✓ Campus Security patrol dispatched by ${res.data.acknowledgedBy}!`);
+            setAlertNotice(`✓ Alert acknowledged by ${res.data.acknowledgedBy}`);
           }
         }
       }
@@ -115,7 +116,18 @@ export default function SOSScreen() {
 
   const verifyBackend = async () => {
     const res = await checkSOSBackendHealth();
-    setBackendOnline(res.success);
+    if (res.success && res.data) {
+      const isUp = res.data.status === 'UP';
+      setBackendOnline(isUp);
+      setBackendStatusText(
+        isUp
+          ? '● Connected to Backend & Firebase Firestore'
+          : `▲ ${res.data.message}`
+      );
+    } else {
+      setBackendOnline(false);
+      setBackendStatusText('▲ Backend Server Offline. Tap to Retry.');
+    }
   };
 
   const handleGetLocation = async (activeIncidentId?: string) => {
@@ -264,14 +276,10 @@ export default function SOSScreen() {
     );
   };
 
-  // If Security Admin role is active, render the Security Command Console
+  // If Admin role is active (via signed backend JWT), render the Admin Console
   if (currentUser.role === 'ROLE_ADMIN') {
     return (
       <SecurityAdminDashboard
-        onSwitchToStudent={() => {
-          const newSession = authService.switchRole('ROLE_STUDENT');
-          setUserSession(newSession);
-        }}
         onLogout={() => {
           authService.logout();
           router.replace('/login' as any);
@@ -287,37 +295,23 @@ export default function SOSScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <StatusBar barStyle="dark-content" />
 
-      {/* Role Switcher Demo Banner & Sign Out */}
+      {/* User Banner & Sign Out */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <Text style={{ fontSize: 13, color: '#172A3A', fontWeight: 'bold' }}>
           👤 User
         </Text>
-        <View style={{ flexDirection: 'row', gap: 6 }}>
-          <Pressable
-            style={{ backgroundColor: '#E0F2FE', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
-            onPress={() => {
-              const newSession = authService.switchRole('ROLE_ADMIN');
-              setUserSession(newSession);
-            }}
-            accessibilityRole="button"
-          >
-            <Text style={{ color: '#0369A1', fontSize: 11, fontWeight: 'bold' }}>
-              ⇄ Admin Console
-            </Text>
-          </Pressable>
-          <Pressable
-            style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
-            onPress={() => {
-              authService.logout();
-              router.replace('/login' as any);
-            }}
-            accessibilityRole="button"
-          >
-            <Text style={{ color: '#DC2626', fontSize: 11, fontWeight: 'bold' }}>
-              Sign Out
-            </Text>
-          </Pressable>
-        </View>
+        <Pressable
+          style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
+          onPress={() => {
+            authService.logout();
+            router.replace('/login' as any);
+          }}
+          accessibilityRole="button"
+        >
+          <Text style={{ color: '#DC2626', fontSize: 11, fontWeight: 'bold' }}>
+            Sign Out
+          </Text>
+        </Pressable>
       </View>
 
       {/* Header */}
@@ -325,7 +319,8 @@ export default function SOSScreen() {
       <Text style={styles.subtitle}>SafeSpace Emergency Routing Subsystem</Text>
 
       {/* Backend Health Banner */}
-      <View
+      <Pressable
+        onPress={() => void verifyBackend()}
         style={[
           styles.warningBox,
           backendOnline === true && { backgroundColor: '#E8F5E9', borderColor: '#4CAF50' },
@@ -339,13 +334,9 @@ export default function SOSScreen() {
             backendOnline === false && { color: '#C62828' },
           ]}
         >
-          {backendOnline === true
-            ? '● Backend Server Connected (Port 8080)'
-            : backendOnline === false
-            ? '▲ Backend Server Offline. Tap to Retry.'
-            : 'Connecting to backend...'}
+          {backendStatusText}
         </Text>
-      </View>
+      </Pressable>
 
       {/* Primary SOS Action Card */}
       <View style={styles.sosCard}>
@@ -387,7 +378,7 @@ export default function SOSScreen() {
                   isAcknowledged && { color: '#1B5E20' },
                 ]}
               >
-                {isAcknowledged ? 'PATROL EN ROUTE' : 'SOS ACTIVE'} — {incidentId}
+                {isAcknowledged ? 'ACKNOWLEDGED' : 'SOS ACTIVE'} — {incidentId}
               </Text>
               <Text
                 style={[

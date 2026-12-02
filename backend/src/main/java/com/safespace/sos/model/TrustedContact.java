@@ -1,5 +1,7 @@
 package com.safespace.sos.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import java.time.Instant;
 
 public class TrustedContact {
@@ -9,7 +11,10 @@ public class TrustedContact {
     private String phoneNumber;
     private String relationship;
     private boolean consentGranted;
+
+    @JsonIgnore
     private String fcmToken;
+
     private Instant createdAt;
 
     public TrustedContact() {}
@@ -44,8 +49,14 @@ public class TrustedContact {
     public boolean isConsentGranted() { return consentGranted; }
     public void setConsentGranted(boolean consentGranted) { this.consentGranted = consentGranted; }
 
+    @JsonIgnore
     public String getFcmToken() { return fcmToken; }
     public void setFcmToken(String fcmToken) { this.fcmToken = fcmToken; }
 
+    public boolean isFcmTokenRegistered() {
+        return fcmToken != null && !fcmToken.isBlank() && !fcmToken.startsWith("sample-token-");
+    }
+
     public Instant getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }

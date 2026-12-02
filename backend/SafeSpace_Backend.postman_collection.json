@@ -1,0 +1,152 @@
+{
+  "info": {
+    "name": "SafeSpace Backend API (JWT + Firestore + SOS)",
+    "description": "Postman verification suite for SafeSpace Auth, Trusted Contacts, SOS Activation, GPS Updates, Admin Acknowledgement, and Termination.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/api/v1" },
+    { "key": "studentToken", "value": "" },
+    { "key": "student2Token", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "incidentId", "value": "" },
+    { "key": "contactId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health Check (Public)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/sos/health"
+      }
+    },
+    {
+      "name": "2. Register Student A",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"studentA@usm.my\",\n  \"password\": \"StrongPass123\",\n  \"fullName\": \"Student A\",\n  \"phoneNumber\": \"0123456789\"\n}"
+        }
+      }
+    },
+    {
+      "name": "3. Login Student A (Save token to {{studentToken}})",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"studentA@usm.my\",\n  \"password\": \"StrongPass123\"\n}"
+        }
+      }
+    },
+    {
+      "name": "4. Login Admin (Save token to {{adminToken}})",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@usm.my\",\n  \"password\": \"YOUR_CONFIGURED_ADMIN_PASSWORD\"\n}"
+        }
+      }
+    },
+    {
+      "name": "5. Enrol Trusted Contact (Student A)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{studentToken}}" }
+        ],
+        "url": "{{baseUrl}}/contacts",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Roommate Ali\",\n  \"phoneNumber\": \"0123456789\",\n  \"relationship\": \"Roommate\",\n  \"consentGranted\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "6. List My Contacts (fcmToken hidden)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+        "url": "{{baseUrl}}/contacts"
+      }
+    },
+    {
+      "name": "7. Activate SOS (Student A)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{studentToken}}" }
+        ],
+        "url": "{{baseUrl}}/sos/activate",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"mode\": \"HIDE_AND_RESCUE\",\n  \"latitude\": 5.356,\n  \"longitude\": 100.302,\n  \"accuracy\": 5.0\n}"
+        }
+      }
+    },
+    {
+      "name": "8. Update SOS GPS Location (Student A)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{studentToken}}" }
+        ],
+        "url": "{{baseUrl}}/sos/{{incidentId}}/location",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"latitude\": 5.3575,\n  \"longitude\": 100.3035,\n  \"accuracy\": 4.2\n}"
+        }
+      }
+    },
+    {
+      "name": "9. Security Test: Student Calling /active (Expect 403)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+        "url": "{{baseUrl}}/sos/active"
+      }
+    },
+    {
+      "name": "10. Admin View Active Incidents (Expect 200)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/sos/active"
+      }
+    },
+    {
+      "name": "11. Admin Acknowledge SOS",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+        ],
+        "url": "{{baseUrl}}/sos/{{incidentId}}/acknowledge",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dispatchNotes\": \"Acknowledged in SafeSpace admin console\"\n}"
+        }
+      }
+    },
+    {
+      "name": "12. Terminate SOS (Student A)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{studentToken}}" }],
+        "url": "{{baseUrl}}/sos/{{incidentId}}/terminate"
+      }
+    }
+  ]
+}

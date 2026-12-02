@@ -1,170 +1,632 @@
 package com.safespace.sos.service;
 
+import com.google.cloud.Timestamp;
+import com.google.cloud.firestore.DocumentReference;
+import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.QuerySnapshot;
+import com.safespace.config.AuthenticatedUser;
+import com.safespace.config.FirebaseConfig;
 import com.safespace.sos.dto.SOSActivateRequest;
 import com.safespace.sos.dto.SOSLocationUpdateRequest;
 import com.safespace.sos.dto.SOSResponse;
+import com.safespace.sos.model.EmergencyMode;
+import com.safespace.sos.model.NotificationAttempt;
 import com.safespace.sos.model.SOSIncident;
 import com.safespace.sos.model.SOSIncidentStatus;
 import com.safespace.sos.model.TrustedContact;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
 @Service
 public class SOSIncidentService {
 
-    private final Map<String, SOSIncident> incidentStore = new ConcurrentHashMap<>();
-    private final Map<String, String> activeStudentIncidents = new ConcurrentHashMap<>();
-    private final TrustedContactService contactService;
+    private static final Logger log = LoggerFactory.getLogger(SOSIncidentService.class);
+    private static final String INCIDENTS_COLLECTION = "sos_incidents";
+    private static final String LOCKS_COLLECTION = "sos_active_locks";
 
-    public SOSIncidentService(TrustedContactService contactService) {
+    private final FirebaseConfig firebaseConfig;
+    private final TrustedContactService contactService;
+    private final FcmNotificationGateway notificationGateway;
+
+    public SOSIncidentService(FirebaseConfig firebaseConfig,
+                              TrustedContactService contactService,
+                              FcmNotificationGateway notificationGateway) {
+        this.firebaseConfig = firebaseConfig;
         this.contactService = contactService;
+        this.notificationGateway = notificationGateway;
     }
 
-    public SOSResponse activateSOS(SOSActivateRequest request) {
-        // 1. Idempotency Check: Return existing active incident if already triggered
-        String existingIncidentId = activeStudentIncidents.get(request.getStudentId());
-        if (existingIncidentId != null) {
-            SOSIncident existing = incidentStore.get(existingIncidentId);
-            if (existing != null && isActive(existing.getStatus())) {
-                return new SOSResponse(
-                    existing.getIncidentId(),
-                    existing.getStudentId(),
-                    existing.getStatus(),
-                    existing.getMode(),
-                    existing.getLatitude() != null,
-                    existing.getCreatedAt(),
-                    "Active SOS session already exists. Re-attached to current session.",
-                    existing.getAcknowledgedBy()
-                );
-            }
+    private static final class ActivationCreationResult {
+        final SOSIncident incident;
+        final boolean createdNew;
+
+        ActivationCreationResult(SOSIncident incident, boolean createdNew) {
+            this.incident = incident;
+            this.createdNew = createdNew;
+        }
+    }
+
+    public SOSResponse activateSOS(AuthenticatedUser authUser, SOSActivateRequest request) {
+        if (request != null && request.getStudentId() != null && !request.getStudentId().isBlank()
+                && !request.getStudentId().trim().equals(authUser.getUserId())) {
+            throw new AccessDeniedException("Cannot activate SOS on behalf of another user.");
         }
 
-        // 2. Query student's pre-enrolled trusted contacts (Phase 0)
-        List<TrustedContact> contacts = contactService.getContactsForStudent(request.getStudentId());
+        String studentId = authUser.getUserId();
+        Firestore db = firebaseConfig.requireFirestore();
 
-        String incidentId = "SOS-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-        Instant locTime = request.getLocationTimestamp() != null 
-                ? Instant.ofEpochMilli(request.getLocationTimestamp()) 
-                : null;
+        try {
+            // 1. Save incident FIRST atomically inside Firestore transaction (prevents simultaneous duplicates)
+            ActivationCreationResult txResult = db.runTransaction(transaction -> {
+                DocumentReference lockRef = db.collection(LOCKS_COLLECTION).document(studentId);
+                DocumentSnapshot lockSnap = transaction.get(lockRef).get();
+
+                if (lockSnap.exists()) {
+                    String existingId = lockSnap.getString("incidentId");
+                    if (existingId != null && !existingId.isBlank()) {
+                        DocumentReference existingRef = db.collection(INCIDENTS_COLLECTION).document(existingId);
+                        DocumentSnapshot existingSnap = transaction.get(existingRef).get();
+                        if (existingSnap.exists()) {
+                            SOSIncident existing = fromDocument(existingSnap);
+                            if (isActive(existing.getStatus())) {
+                                return new ActivationCreationResult(existing, false);
+                            }
+                        }
+                    }
+                }
+
+                String incidentId = "SOS-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+                Instant locTime = request != null && request.getLocationTimestamp() != null
+                        ? Instant.ofEpochMilli(request.getLocationTimestamp())
+                        : null;
+
+                SOSIncident newIncident = new SOSIncident(
+                    incidentId,
+                    studentId,
+                    request != null ? request.getMode() : EmergencyMode.NONE,
+                    request != null ? request.getLatitude() : null,
+                    request != null ? request.getLongitude() : null,
+                    request != null ? request.getAccuracy() : null,
+                    locTime
+                );
+                newIncident.setStatus(SOSIncidentStatus.INITIATING);
+
+                DocumentReference incidentRef = db.collection(INCIDENTS_COLLECTION).document(incidentId);
+                transaction.set(incidentRef, toDocumentMap(newIncident));
+
+                Map<String, Object> lockData = new HashMap<>();
+                lockData.put("studentId", studentId);
+                lockData.put("incidentId", incidentId);
+                lockData.put("updatedAt", Timestamp.now());
+                transaction.set(lockRef, lockData);
+
+                return new ActivationCreationResult(newIncident, true);
+            }).get();
+
+            SOSIncident incident = txResult.incident;
+            if (!txResult.createdNew) {
+                return new SOSResponse(
+                    incident.getIncidentId(),
+                    incident.getStudentId(),
+                    incident.getStatus(),
+                    incident.getMode(),
+                    incident.getLatitude() != null,
+                    incident.getCreatedAt(),
+                    "Active SOS session already exists. Re-attached to current session.",
+                    incident.getAcknowledgedBy(),
+                    incident.getFcmAcceptedCount(),
+                    incident.getFcmFailedCount(),
+                    resolveDeliveryGuarantee(incident.getStatus())
+                );
+            }
+
+            // 2. Dispatch notifications AFTER incident is durably saved in Firestore
+            List<TrustedContact> contacts = contactService.getContactsForStudent(studentId);
+            NotificationSummary summary = dispatchNotifications(incident, contacts);
+
+            SOSIncidentStatus updatedStatus = resolvePostDispatchStatus(summary);
+            String message = buildDispatchMessage(contacts.size(), summary);
+
+            incident.setStatus(updatedStatus);
+            incident.setFcmAcceptedCount(summary.acceptedCount);
+            incident.setFcmFailedCount(summary.failedCount);
+            incident.setNotificationAttempts(summary.attempts);
+
+            // 3. Persist notification outcomes cleanly (incident remains saved even if update fails)
+            try {
+                Map<String, Object> updates = new HashMap<>();
+                updates.put("status", updatedStatus.name());
+                updates.put("fcmAcceptedCount", summary.acceptedCount);
+                updates.put("fcmFailedCount", summary.failedCount);
+                updates.put("notificationAttempts", attemptsToMaps(summary.attempts));
+                updates.put("updatedAt", Timestamp.now());
+
+                db.collection(INCIDENTS_COLLECTION).document(incident.getIncidentId()).update(updates).get();
+            } catch (Exception updateEx) {
+                log.error("SOS incident {} saved, but failed to update dispatch outcome in Firestore",
+                        incident.getIncidentId(), updateEx);
+            }
+
+            return new SOSResponse(
+                incident.getIncidentId(),
+                incident.getStudentId(),
+                updatedStatus,
+                incident.getMode(),
+                incident.getLatitude() != null,
+                incident.getCreatedAt(),
+                message,
+                null,
+                summary.acceptedCount,
+                summary.failedCount,
+                resolveDeliveryGuarantee(updatedStatus)
+            );
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while activating SOS in Firestore", ex);
+        } catch (ExecutionException ex) {
+            throw new RuntimeException("Failed to activate SOS in Firestore", ex);
+        }
+    }
+
+    public SOSResponse updateLocation(String incidentId, AuthenticatedUser authUser, SOSLocationUpdateRequest request) {
+        Firestore db = firebaseConfig.requireFirestore();
+
+        try {
+            DocumentReference docRef = db.collection(INCIDENTS_COLLECTION).document(incidentId);
+            DocumentSnapshot doc = docRef.get().get();
+            if (!doc.exists()) {
+                throw new NoSuchElementException("Incident not found: " + incidentId);
+            }
+
+            SOSIncident incident = fromDocument(doc);
+            if (!authUser.getUserId().equals(incident.getStudentId())) {
+                throw new AccessDeniedException("You do not have permission to update this SOS incident.");
+            }
+            if (!isActive(incident.getStatus())) {
+                throw new IllegalStateException("Cannot update location on a closed SOS incident (" + incident.getStatus() + ").");
+            }
+
+            Instant locTime = request.getTimestamp() != null
+                    ? Instant.ofEpochMilli(request.getTimestamp())
+                    : Instant.now();
+            Instant now = Instant.now();
+
+            Map<String, Object> updates = new HashMap<>();
+            updates.put("latitude", request.getLatitude());
+            updates.put("longitude", request.getLongitude());
+            updates.put("accuracy", request.getAccuracy());
+            updates.put("locationTimestamp", toTimestamp(locTime));
+            updates.put("updatedAt", toTimestamp(now));
+
+            docRef.update(updates).get();
+
+            return new SOSResponse(
+                incident.getIncidentId(),
+                incident.getStudentId(),
+                incident.getStatus(),
+                incident.getMode(),
+                true,
+                incident.getCreatedAt(),
+                "Location updated successfully.",
+                incident.getAcknowledgedBy(),
+                incident.getFcmAcceptedCount(),
+                incident.getFcmFailedCount(),
+                resolveDeliveryGuarantee(incident.getStatus())
+            );
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while updating SOS location in Firestore", ex);
+        } catch (ExecutionException ex) {
+            throw new RuntimeException("Failed to update SOS location in Firestore", ex);
+        }
+    }
+
+    public SOSResponse acknowledgeSOS(String incidentId, AuthenticatedUser authAdmin, String dispatchNotes) {
+        if (!authAdmin.isAdmin()) {
+            throw new AccessDeniedException("Only authorized admin users can acknowledge SOS incidents.");
+        }
+
+        Firestore db = firebaseConfig.requireFirestore();
+
+        try {
+            DocumentReference docRef = db.collection(INCIDENTS_COLLECTION).document(incidentId);
+            DocumentSnapshot doc = docRef.get().get();
+            if (!doc.exists()) {
+                throw new NoSuchElementException("Incident not found: " + incidentId);
+            }
+
+            SOSIncident incident = fromDocument(doc);
+            validateTransition(incident.getStatus(), SOSIncidentStatus.ACKNOWLEDGED);
+
+            String officerIdentity = authAdmin.getFullName() + " (" + authAdmin.getUserId() + ")";
+            Instant now = Instant.now();
+
+            Map<String, Object> updates = new HashMap<>();
+            updates.put("status", SOSIncidentStatus.ACKNOWLEDGED.name());
+            updates.put("acknowledgedBy", officerIdentity);
+            updates.put("acknowledgedAt", toTimestamp(now));
+            updates.put("dispatchNotes", dispatchNotes);
+            updates.put("updatedAt", toTimestamp(now));
+
+            docRef.update(updates).get();
+
+            String message = "Incident acknowledged in SafeSpace admin console by " + officerIdentity +
+                    (dispatchNotes != null && !dispatchNotes.isBlank() ? " (" + dispatchNotes + ")" : "");
+
+            return new SOSResponse(
+                incident.getIncidentId(),
+                incident.getStudentId(),
+                SOSIncidentStatus.ACKNOWLEDGED,
+                incident.getMode(),
+                incident.getLatitude() != null,
+                incident.getCreatedAt(),
+                message,
+                officerIdentity,
+                incident.getFcmAcceptedCount(),
+                incident.getFcmFailedCount(),
+                "ADMIN_ACKNOWLEDGED"
+            );
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while acknowledging SOS in Firestore", ex);
+        } catch (ExecutionException ex) {
+            throw new RuntimeException("Failed to acknowledge SOS in Firestore", ex);
+        }
+    }
+
+    public List<SOSIncident> getActiveIncidents(AuthenticatedUser authUser) {
+        if (!authUser.isAdmin()) {
+            throw new AccessDeniedException("Only authorized admin users can view active SOS incidents.");
+        }
+
+        Firestore db = firebaseConfig.requireFirestore();
+
+        try {
+            List<String> activeStatuses = Arrays.asList(
+                SOSIncidentStatus.INITIATING.name(),
+                SOSIncidentStatus.DISPATCH_ATTEMPTED.name(),
+                SOSIncidentStatus.DISPATCHED.name(),
+                SOSIncidentStatus.ACKNOWLEDGED.name()
+            );
+
+            QuerySnapshot snapshot = db.collection(INCIDENTS_COLLECTION)
+                    .whereIn("status", activeStatuses)
+                    .get()
+                    .get();
+
+            return snapshot.getDocuments().stream()
+                    .map(this::fromDocument)
+                    .sorted(Comparator.comparing(
+                            SOSIncident::getCreatedAt,
+                            Comparator.nullsLast(Comparator.reverseOrder())
+                    ))
+                    .collect(Collectors.toList());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while fetching active SOS incidents from Firestore", ex);
+        } catch (ExecutionException ex) {
+            throw new RuntimeException("Failed to fetch active SOS incidents from Firestore", ex);
+        }
+    }
+
+    public SOSResponse terminateSOS(String incidentId, AuthenticatedUser authUser) {
+        Firestore db = firebaseConfig.requireFirestore();
+
+        try {
+            SOSIncident resolvedIncident = db.runTransaction(transaction -> {
+                DocumentReference docRef = db.collection(INCIDENTS_COLLECTION).document(incidentId);
+                DocumentSnapshot doc = transaction.get(docRef).get();
+                if (!doc.exists()) {
+                    throw new NoSuchElementException("Incident not found: " + incidentId);
+                }
+
+                SOSIncident incident = fromDocument(doc);
+                if (!authUser.getUserId().equals(incident.getStudentId())) {
+                    throw new AccessDeniedException("You do not have permission to terminate this SOS incident.");
+                }
+                validateTransition(incident.getStatus(), SOSIncidentStatus.RESOLVED);
+
+                // Firestore transactions require all reads before any writes
+                DocumentReference lockRef = db.collection(LOCKS_COLLECTION).document(incident.getStudentId());
+                DocumentSnapshot lockSnap = transaction.get(lockRef).get();
+
+                Instant now = Instant.now();
+                Map<String, Object> updates = new HashMap<>();
+                updates.put("status", SOSIncidentStatus.RESOLVED.name());
+                updates.put("resolvedAt", toTimestamp(now));
+                updates.put("updatedAt", toTimestamp(now));
+                transaction.update(docRef, updates);
+
+                if (lockSnap.exists() && incidentId.equals(lockSnap.getString("incidentId"))) {
+                    transaction.delete(lockRef);
+                }
+
+                incident.setStatus(SOSIncidentStatus.RESOLVED);
+                incident.setResolvedAt(now);
+                return incident;
+            }).get();
+
+            return new SOSResponse(
+                resolvedIncident.getIncidentId(),
+                resolvedIncident.getStudentId(),
+                SOSIncidentStatus.RESOLVED,
+                resolvedIncident.getMode(),
+                resolvedIncident.getLatitude() != null,
+                resolvedIncident.getCreatedAt(),
+                "SOS emergency session resolved safely.",
+                resolvedIncident.getAcknowledgedBy(),
+                resolvedIncident.getFcmAcceptedCount(),
+                resolvedIncident.getFcmFailedCount(),
+                resolveDeliveryGuarantee(SOSIncidentStatus.RESOLVED)
+            );
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while terminating SOS in Firestore", ex);
+        } catch (ExecutionException ex) {
+            rethrowWrappedCause(ex);
+            throw new RuntimeException("Failed to terminate SOS in Firestore", ex);
+        }
+    }
+
+    public Optional<SOSIncident> getIncident(String incidentId, AuthenticatedUser authUser) {
+        Firestore db = firebaseConfig.requireFirestore();
+
+        try {
+            DocumentSnapshot doc = db.collection(INCIDENTS_COLLECTION).document(incidentId).get().get();
+            if (!doc.exists()) {
+                return Optional.empty();
+            }
+
+            SOSIncident incident = fromDocument(doc);
+            if (!authUser.isAdmin() && !authUser.getUserId().equals(incident.getStudentId())) {
+                throw new AccessDeniedException("You do not have permission to view this SOS incident.");
+            }
+            return Optional.of(incident);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while fetching incident from Firestore", ex);
+        } catch (ExecutionException ex) {
+            throw new RuntimeException("Failed to fetch incident from Firestore", ex);
+        }
+    }
+
+    private void rethrowWrappedCause(ExecutionException ex) {
+        Throwable cause = ex.getCause();
+        if (cause instanceof RuntimeException runtimeEx) {
+            throw runtimeEx;
+        }
+    }
+
+    private void validateTransition(SOSIncidentStatus current, SOSIncidentStatus target) {
+        if (!isActive(current)) {
+            throw new IllegalStateException("Invalid status transition from terminal state " + current + " to " + target + ".");
+        }
+        if (current == SOSIncidentStatus.ACKNOWLEDGED && target == SOSIncidentStatus.ACKNOWLEDGED) {
+            return; // Idempotent re-acknowledgement by admin allowed
+        }
+        boolean allowed = switch (current) {
+            case INITIATING, DISPATCH_ATTEMPTED, DISPATCHED ->
+                target == SOSIncidentStatus.ACKNOWLEDGED
+                        || target == SOSIncidentStatus.RESOLVED
+                        || target == SOSIncidentStatus.CANCELLED;
+            case ACKNOWLEDGED -> target == SOSIncidentStatus.RESOLVED;
+            case RESOLVED, CANCELLED -> false;
+        };
+        if (!allowed) {
+            throw new IllegalStateException("Invalid status transition from " + current + " to " + target + ".");
+        }
+    }
+
+    private static final class NotificationSummary {
+        int attemptedCount = 0;
+        int acceptedCount = 0;
+        int failedCount = 0;
+        final List<NotificationAttempt> attempts = new ArrayList<>();
+    }
+
+    private NotificationSummary dispatchNotifications(SOSIncident incident, List<TrustedContact> contacts) {
+        NotificationSummary summary = new NotificationSummary();
+        Instant now = Instant.now();
+
+        for (TrustedContact contact : contacts) {
+            if (!contact.isConsentGranted()) {
+                summary.attempts.add(new NotificationAttempt(
+                    contact.getContactId(), contact.getName(),
+                    "SKIPPED_NO_CONSENT", "NOT_SENT", null,
+                    "Contact has not granted notification consent.", now
+                ));
+                continue;
+            }
+            if (!contact.isFcmTokenRegistered()) {
+                summary.attempts.add(new NotificationAttempt(
+                    contact.getContactId(), contact.getName(),
+                    "SKIPPED_NO_TOKEN", "NOT_SENT", null,
+                    "No valid device FCM token registered for this contact.", now
+                ));
+                continue;
+            }
+
+            summary.attemptedCount++;
+            try {
+                String messageId = notificationGateway.sendEmergencyAlert(incident, contact);
+                summary.acceptedCount++;
+                summary.attempts.add(new NotificationAttempt(
+                    contact.getContactId(), contact.getName(),
+                    "FCM_ACCEPTED", "FCM_GATEWAY_ACCEPTED", messageId,
+                    null, Instant.now()
+                ));
+            } catch (Exception ex) {
+                summary.failedCount++;
+                log.warn("FCM push failed for contact {}: {}", contact.getContactId(), ex.getMessage());
+                summary.attempts.add(new NotificationAttempt(
+                    contact.getContactId(), contact.getName(),
+                    "FCM_FAILED", "FAILED", null,
+                    ex.getMessage(), Instant.now()
+                ));
+            }
+        }
+        return summary;
+    }
+
+    private SOSIncidentStatus resolvePostDispatchStatus(NotificationSummary summary) {
+        if (summary.acceptedCount > 0) {
+            return SOSIncidentStatus.DISPATCHED;
+        }
+        if (summary.attemptedCount > 0) {
+            return SOSIncidentStatus.DISPATCH_ATTEMPTED;
+        }
+        return SOSIncidentStatus.INITIATING;
+    }
+
+    private String buildDispatchMessage(int totalContacts, NotificationSummary summary) {
+        if (totalContacts == 0) {
+            return "SOS incident recorded. No pre-enrolled trusted contacts found; please use Emergency Call (999) if needed.";
+        }
+        if (summary.acceptedCount > 0) {
+            return "SOS incident recorded. FCM gateway accepted alert for " + summary.acceptedCount
+                    + " device(s) (recipient delivery/acknowledgement pending).";
+        }
+        if (summary.attemptedCount > 0) {
+            return "SOS incident recorded, but FCM dispatch failed for " + summary.failedCount
+                    + " device(s). Please use Emergency Call (999) directly.";
+        }
+        return "SOS incident recorded (" + totalContacts
+                + " contact(s) enrolled without registered FCM device tokens; no push alerts sent).";
+    }
+
+    private String resolveDeliveryGuarantee(SOSIncidentStatus status) {
+        return switch (status) {
+            case DISPATCHED -> "FCM_GATEWAY_ACCEPTED_ONLY";
+            case DISPATCH_ATTEMPTED -> "FCM_SEND_FAILED";
+            case ACKNOWLEDGED -> "ADMIN_ACKNOWLEDGED";
+            case RESOLVED -> "SESSION_RESOLVED";
+            case INITIATING, CANCELLED -> "NO_FCM_ACCEPTED";
+        };
+    }
+
+    private Map<String, Object> toDocumentMap(SOSIncident incident) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("incidentId", incident.getIncidentId());
+        map.put("studentId", incident.getStudentId());
+        map.put("status", incident.getStatus().name());
+        map.put("mode", incident.getMode().name());
+        map.put("latitude", incident.getLatitude());
+        map.put("longitude", incident.getLongitude());
+        map.put("accuracy", incident.getAccuracy());
+        map.put("locationTimestamp", toTimestamp(incident.getLocationTimestamp()));
+        map.put("acknowledgedBy", incident.getAcknowledgedBy());
+        map.put("acknowledgedAt", toTimestamp(incident.getAcknowledgedAt()));
+        map.put("dispatchNotes", incident.getDispatchNotes());
+        map.put("fcmAcceptedCount", incident.getFcmAcceptedCount());
+        map.put("fcmFailedCount", incident.getFcmFailedCount());
+        map.put("notificationAttempts", attemptsToMaps(incident.getNotificationAttempts()));
+        map.put("createdAt", toTimestamp(incident.getCreatedAt()));
+        map.put("updatedAt", toTimestamp(incident.getUpdatedAt()));
+        map.put("resolvedAt", toTimestamp(incident.getResolvedAt()));
+        return map;
+    }
+
+    private List<Map<String, Object>> attemptsToMaps(List<NotificationAttempt> attempts) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        if (attempts == null) return result;
+        for (NotificationAttempt a : attempts) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("contactId", a.getContactId());
+            m.put("contactName", a.getContactName());
+            m.put("status", a.getStatus());
+            m.put("deliveryStage", a.getDeliveryStage());
+            m.put("fcmMessageId", a.getFcmMessageId());
+            m.put("errorMessage", a.getErrorMessage());
+            m.put("attemptedAt", toTimestamp(a.getAttemptedAt()));
+            result.add(m);
+        }
+        return result;
+    }
+
+    private SOSIncident fromDocument(DocumentSnapshot doc) {
+        String incidentId = doc.getString("incidentId") != null ? doc.getString("incidentId") : doc.getId();
+        String studentId = doc.getString("studentId");
+        String statusStr = doc.getString("status");
+        String modeStr = doc.getString("mode");
+
+        EmergencyMode mode = modeStr != null ? EmergencyMode.valueOf(modeStr) : EmergencyMode.NONE;
+        SOSIncidentStatus status = statusStr != null ? SOSIncidentStatus.valueOf(statusStr) : SOSIncidentStatus.INITIATING;
 
         SOSIncident incident = new SOSIncident(
             incidentId,
-            request.getStudentId(),
-            request.getMode(),
-            request.getLatitude(),
-            request.getLongitude(),
-            request.getAccuracy(),
-            locTime
+            studentId,
+            mode,
+            doc.getDouble("latitude"),
+            doc.getDouble("longitude"),
+            doc.getDouble("accuracy"),
+            fromTimestamp(doc.getTimestamp("locationTimestamp"))
         );
 
-        // 3. Set honest dispatch status based on pre-enrolled contacts
-        String message;
-        if (contacts.isEmpty()) {
-            incident.setStatus(SOSIncidentStatus.INITIATING);
-            message = "SOS activated. Notice: No pre-enrolled contacts found. Add trusted contacts in Settings.";
-        } else {
-            incident.setStatus(SOSIncidentStatus.DISPATCHED);
-            message = "Emergency SOS activated. Silent push alert dispatched to " + contacts.size() + " enrolled contact(s).";
+        incident.setStatus(status);
+        incident.setAcknowledgedBy(doc.getString("acknowledgedBy"));
+        incident.setAcknowledgedAt(fromTimestamp(doc.getTimestamp("acknowledgedAt")));
+        incident.setDispatchNotes(doc.getString("dispatchNotes"));
+
+        Long accepted = doc.getLong("fcmAcceptedCount");
+        Long failed = doc.getLong("fcmFailedCount");
+        incident.setFcmAcceptedCount(accepted != null ? accepted.intValue() : 0);
+        incident.setFcmFailedCount(failed != null ? failed.intValue() : 0);
+        incident.setResolvedAt(fromTimestamp(doc.getTimestamp("resolvedAt")));
+
+        Object attemptsRaw = doc.get("notificationAttempts");
+        if (attemptsRaw instanceof List<?> list) {
+            List<NotificationAttempt> parsed = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> m) {
+                    parsed.add(new NotificationAttempt(
+                        asStr(m.get("contactId")),
+                        asStr(m.get("contactName")),
+                        asStr(m.get("status")),
+                        asStr(m.get("deliveryStage")),
+                        asStr(m.get("fcmMessageId")),
+                        asStr(m.get("errorMessage")),
+                        m.get("attemptedAt") instanceof Timestamp ts ? fromTimestamp(ts) : null
+                    ));
+                }
+            }
+            incident.setNotificationAttempts(parsed);
         }
 
-        incidentStore.put(incidentId, incident);
-        activeStudentIncidents.put(request.getStudentId(), incidentId);
-
-        return new SOSResponse(
-            incident.getIncidentId(),
-            incident.getStudentId(),
-            incident.getStatus(),
-            incident.getMode(),
-            incident.getLatitude() != null,
-            incident.getCreatedAt(),
-            message
-        );
-    }
-
-    public SOSResponse updateLocation(String incidentId, SOSLocationUpdateRequest request) {
-        SOSIncident incident = incidentStore.get(incidentId);
-        if (incident == null) {
-            throw new NoSuchElementException("Incident not found: " + incidentId);
+        Instant createdAt = fromTimestamp(doc.getTimestamp("createdAt"));
+        if (createdAt != null) {
+            incident.setCreatedAt(createdAt);
         }
-
-        incident.setLatitude(request.getLatitude());
-        incident.setLongitude(request.getLongitude());
-        incident.setAccuracy(request.getAccuracy());
-        incident.setLocationTimestamp(request.getTimestamp() != null 
-                ? Instant.ofEpochMilli(request.getTimestamp()) 
-                : Instant.now());
-
-        return new SOSResponse(
-            incident.getIncidentId(),
-            incident.getStudentId(),
-            incident.getStatus(),
-            incident.getMode(),
-            true,
-            incident.getCreatedAt(),
-            "Location updated successfully.",
-            incident.getAcknowledgedBy()
-        );
-    }
-
-    public SOSResponse acknowledgeSOS(String incidentId, String officerName, String dispatchNotes) {
-        SOSIncident incident = incidentStore.get(incidentId);
-        if (incident == null) {
-            throw new NoSuchElementException("Incident not found: " + incidentId);
+        Instant updatedAt = fromTimestamp(doc.getTimestamp("updatedAt"));
+        if (updatedAt != null) {
+            incident.setUpdatedAt(updatedAt);
         }
-
-        incident.setStatus(SOSIncidentStatus.ACKNOWLEDGED);
-        incident.setAcknowledgedBy(officerName != null ? officerName : "Campus Security Control");
-        incident.setAcknowledgedAt(Instant.now());
-
-        String message = "Incident acknowledged by " + incident.getAcknowledgedBy() + 
-                         (dispatchNotes != null && !dispatchNotes.isBlank() ? " (" + dispatchNotes + ")" : "");
-
-        return new SOSResponse(
-            incident.getIncidentId(),
-            incident.getStudentId(),
-            incident.getStatus(),
-            incident.getMode(),
-            incident.getLatitude() != null,
-            incident.getCreatedAt(),
-            message,
-            incident.getAcknowledgedBy()
-        );
+        return incident;
     }
 
-    public List<SOSIncident> getActiveIncidents() {
-        return incidentStore.values().stream()
-                .filter(i -> isActive(i.getStatus()))
-                .sorted(Comparator.comparing(SOSIncident::getCreatedAt).reversed())
-                .collect(Collectors.toList());
+    private String asStr(Object obj) {
+        return obj instanceof String ? (String) obj : null;
     }
 
-    public SOSResponse terminateSOS(String incidentId) {
-        SOSIncident incident = incidentStore.get(incidentId);
-        if (incident == null) {
-            throw new NoSuchElementException("Incident not found: " + incidentId);
+    private Timestamp toTimestamp(Instant instant) {
+        if (instant == null) {
+            return null;
         }
-
-        incident.setStatus(SOSIncidentStatus.RESOLVED);
-        incident.setResolvedAt(Instant.now());
-        activeStudentIncidents.remove(incident.getStudentId());
-
-        return new SOSResponse(
-            incident.getIncidentId(),
-            incident.getStudentId(),
-            incident.getStatus(),
-            incident.getMode(),
-            incident.getLatitude() != null,
-            incident.getCreatedAt(),
-            "SOS emergency session resolved safely."
-        );
+        return Timestamp.ofTimeSecondsAndNanos(instant.getEpochSecond(), instant.getNano());
     }
 
-    public Optional<SOSIncident> getIncident(String incidentId) {
-        return Optional.ofNullable(incidentStore.get(incidentId));
+    private Instant fromTimestamp(Timestamp ts) {
+        if (ts == null) {
+            return null;
+        }
+        return Instant.ofEpochSecond(ts.getSeconds(), ts.getNanos());
     }
 
     private boolean isActive(SOSIncidentStatus status) {

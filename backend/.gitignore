@@ -34,3 +34,6 @@ build/
 ### macOS / OS specific ###
 .DS_Store
 Thumbs.db
+
+### Firebase Credentials ###
+serviceAccountKey.json

@@ -1,10 +1,9 @@
 package com.safespace.sos.dto;
 
 import com.safespace.sos.model.EmergencyMode;
-import jakarta.validation.constraints.NotBlank;
 
 public class SOSActivateRequest {
-    @NotBlank(message = "studentId cannot be blank")
+    // Optional in body; studentId is always derived from authenticated JWT
     private String studentId;
 
     private EmergencyMode mode;

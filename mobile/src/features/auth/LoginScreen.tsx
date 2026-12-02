@@ -13,6 +13,7 @@ import {
   Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { authService } from '../../services/authService';
 
 export default function LoginScreen() {
@@ -48,25 +49,32 @@ export default function LoginScreen() {
   };
 
   const fillHint = (preset: 'user' | 'admin') => {
-    if (preset === 'user') {
-      setEmail('user@usm.my');
-      setPassword('user123');
-    } else {
-      setEmail('admin@usm.my');
-      setPassword('admin123');
+    if (preset === 'admin') {
+      const demoEmail = process.env.EXPO_PUBLIC_DEMO_ADMIN_EMAIL || '';
+      const demoPass = process.env.EXPO_PUBLIC_DEMO_ADMIN_PASSWORD || '';
+      if (!demoEmail || !demoPass) {
+        Alert.alert(
+          'Admin Credentials',
+          'Enter the configured admin email and password (or set EXPO_PUBLIC_DEMO_ADMIN_EMAIL / EXPO_PUBLIC_DEMO_ADMIN_PASSWORD in .env for local testing).'
+        );
+        return;
+      }
+      setEmail(demoEmail);
+      setPassword(demoPass);
     }
     setError('');
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <ScrollView
-        contentContainerStyle={styles.container}
-        keyboardShouldPersistTaps="handled"
+    <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
+        <ScrollView
+          contentContainerStyle={styles.container}
+          keyboardShouldPersistTaps="handled"
+        >
         {/* SafeSpace Branding Header */}
         <View style={styles.headerBlock}>
           <Image
@@ -132,22 +140,23 @@ export default function LoginScreen() {
             )}
           </TouchableOpacity>
 
-          {/* Demo shortcuts */}
+          {/* Predefined Admin shortcut */}
           <View style={styles.hintRow}>
-            <Text style={styles.hintLabel}>Quick fill:</Text>
-            <TouchableOpacity
-              style={styles.hintChip}
-              onPress={() => fillHint('user')}
-              disabled={loading}
-            >
-              <Text style={styles.hintChipText}>👤 User</Text>
-            </TouchableOpacity>
+            <Text style={styles.hintLabel}>Predefined Admin:</Text>
             <TouchableOpacity
               style={[styles.hintChip, styles.hintChipAdmin]}
               onPress={() => fillHint('admin')}
               disabled={loading}
             >
               <Text style={styles.hintChipText}>🛡️ Admin</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Switch to Sign Up */}
+          <View style={styles.signupPromptRow}>
+            <Text style={styles.signupPromptText}>Don't have an account? </Text>
+            <TouchableOpacity onPress={() => router.push('/signup' as any)}>
+              <Text style={styles.signupPromptLink}>Sign Up</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -158,6 +167,7 @@ export default function LoginScreen() {
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
@@ -257,6 +267,16 @@ const styles = StyleSheet.create({
   },
   hintChipAdmin: { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' },
   hintChipText: { fontSize: 12, color: '#1E40AF', fontWeight: '600' },
+
+  /* Switch prompt */
+  signupPromptRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 20,
+  },
+  signupPromptText: { fontSize: 13, color: '#64748B' },
+  signupPromptLink: { fontSize: 13, color: '#D62828', fontWeight: 'bold' },
 
   footer: {
     fontSize: 11,
