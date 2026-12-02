@@ -25,13 +25,12 @@ import {
   type EmergencyMode as ApiEmergencyMode,
 } from '../../services/sosApiService';
 import { emergencySessionStore } from '../../services/emergencySessionStore';
-import { authService, UserRole, UserSession } from '../../services/authService';
+import { authService, UserSession } from '../../services/authService';
 import { useRouter } from 'expo-router';
 import EscapeModeView from './EscapeModeView';
 import HideRescueModeView from './HideRescueModeView';
 import SafeDirectoryView from './SafeDirectoryView';
 import TrustedContactsView from './TrustedContactsView';
-import SecurityAdminDashboard from '../admin/SecurityAdminDashboard';
 
 type EmergencyMode = 'escape' | 'hide' | null;
 
@@ -264,22 +263,6 @@ export default function SOSScreen() {
     );
   };
 
-  // If Security Admin role is active, render the Security Command Console
-  if (currentUser.role === 'ROLE_ADMIN') {
-    return (
-      <SecurityAdminDashboard
-        onSwitchToStudent={() => {
-          const newSession = authService.switchRole('ROLE_STUDENT');
-          setUserSession(newSession);
-        }}
-        onLogout={() => {
-          authService.logout();
-          router.replace('/login' as any);
-        }}
-      />
-    );
-  }
-
   const sosActive = incidentId !== null;
   const isAcknowledged = incidentStatus === 'ACKNOWLEDGED';
 
@@ -287,37 +270,23 @@ export default function SOSScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <StatusBar barStyle="dark-content" />
 
-      {/* Role Switcher Demo Banner & Sign Out */}
+      {/* Sign Out Bar */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <Text style={{ fontSize: 13, color: '#172A3A', fontWeight: 'bold' }}>
           👤 User
         </Text>
-        <View style={{ flexDirection: 'row', gap: 6 }}>
-          <Pressable
-            style={{ backgroundColor: '#E0F2FE', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
-            onPress={() => {
-              const newSession = authService.switchRole('ROLE_ADMIN');
-              setUserSession(newSession);
-            }}
-            accessibilityRole="button"
-          >
-            <Text style={{ color: '#0369A1', fontSize: 11, fontWeight: 'bold' }}>
-              ⇄ Admin Console
-            </Text>
-          </Pressable>
-          <Pressable
-            style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
-            onPress={() => {
-              authService.logout();
-              router.replace('/login' as any);
-            }}
-            accessibilityRole="button"
-          >
-            <Text style={{ color: '#DC2626', fontSize: 11, fontWeight: 'bold' }}>
-              Sign Out
-            </Text>
-          </Pressable>
-        </View>
+        <Pressable
+          style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
+          onPress={() => {
+            authService.logout();
+            router.replace('/login' as any);
+          }}
+          accessibilityRole="button"
+        >
+          <Text style={{ color: '#DC2626', fontSize: 11, fontWeight: 'bold' }}>
+            Sign Out
+          </Text>
+        </Pressable>
       </View>
 
       {/* Header */}

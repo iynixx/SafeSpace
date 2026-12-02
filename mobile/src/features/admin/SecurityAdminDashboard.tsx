@@ -1,184 +1,159 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { authService, UserSession } from '../../services/authService';
-import AdminCasesTab from './AdminCasesTab';
-import AdminSosTab from './AdminSosTab';
+import React from 'react';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { authService } from '../../services/authService';
+import { styles as homeStyles } from '../../styles/homeStyles';
 
 interface SecurityAdminDashboardProps {
-  onSwitchToStudent?: () => void;
   onLogout?: () => void;
 }
 
 export default function SecurityAdminDashboard({
-  onSwitchToStudent,
   onLogout,
 }: SecurityAdminDashboardProps) {
-  const [adminTab, setAdminTab] = useState<'sos' | 'cases'>('sos');
-  const [sosCount, setSosCount] = useState<number>(0);
-  const [casesCount, setCasesCount] = useState<number>(0);
+  const router = useRouter();
 
-  const currentUser: UserSession = authService.getCurrentUser() || {
-    userId: 'USR-ADMIN-01',
-    email: 'security@usm.my',
-    fullName: 'Officer Razak (USM Security Command)',
-    role: 'ROLE_ADMIN',
-    token: 'DEMO-TOKEN-ADMIN',
+  const handleSignOut = () => {
+    if (onLogout) {
+      onLogout();
+    } else {
+      authService.logout();
+      router.replace('/login' as any);
+    }
   };
 
   return (
-    <ScrollView style={adminStyles.container} contentContainerStyle={adminStyles.content}>
-      {/* Security Header Banner */}
-      <View style={adminStyles.headerCard}>
-        <View style={adminStyles.topActionRow}>
-          <View style={adminStyles.securityBadge}>
-            <Text style={adminStyles.securityBadgeText}>🛡️ USM SECURITY COMMAND</Text>
-          </View>
-          <View style={adminStyles.btnGroup}>
-            {onSwitchToStudent && (
-              <Pressable
-                style={adminStyles.switchBtn}
-                onPress={onSwitchToStudent}
-                accessibilityRole="button"
-              >
-                <Text style={adminStyles.switchBtnText}>⇄ User View</Text>
-              </Pressable>
-            )}
-            {onLogout && (
-              <Pressable
-                style={adminStyles.logoutBtn}
-                onPress={onLogout}
-                accessibilityRole="button"
-              >
-                <Text style={adminStyles.logoutBtnText}>Sign Out</Text>
-              </Pressable>
-            )}
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <StatusBar barStyle="dark-content" />
+
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* Top Header Card: Admin & Sign Out */}
+        <View style={styles.headerCard}>
+          <Text style={styles.greetingText}>
+            👤 Admin
+          </Text>
+
+          <View style={styles.headerActions}>
+            <Pressable
+              style={styles.signOutBtn}
+              onPress={handleSignOut}
+              accessibilityRole="button"
+            >
+              <Text style={styles.signOutText}>Sign Out</Text>
+            </Pressable>
           </View>
         </View>
 
-        <Text style={adminStyles.officerTitle}>Admin</Text>
-        <Text style={adminStyles.officerSub}>
-          Campus Security Dispatcher • Active Monitoring Center
+        {/* SafeSpace Logo & Branding */}
+        <Image
+          source={require('../../../assets/images/safespace-logo.png')}
+          style={homeStyles.logoImage}
+          resizeMode="contain"
+          accessibilityLabel="SafeSpace Logo"
+        />
+
+        <Text style={homeStyles.logo}>SafeSpace</Text>
+        <Text style={homeStyles.subtitle}>Your safety matters.</Text>
+        <Text style={homeStyles.description}>
+          Monitor live SOS alerts and manage incident cases.
         </Text>
-      </View>
 
-      {/* Admin Navigation Menu: Live SOS vs Incident Cases */}
-      <View style={adminStyles.menuTabRow}>
+        <Text style={homeStyles.heading}>Admin Dashboard</Text>
+
+        {/* Two Redirect Buttons matching User Home Screen */}
         <Pressable
-          style={[adminStyles.menuTabBtn, adminTab === 'sos' && adminStyles.menuTabBtnActive]}
-          onPress={() => setAdminTab('sos')}
+          style={homeStyles.button}
+          onPress={() => router.push('/admin-sos' as any)}
           accessibilityRole="button"
         >
-          <Text
-            style={[adminStyles.menuTabText, adminTab === 'sos' && adminStyles.menuTabTextActive]}
-          >
-            🚨 Live SOS ({sosCount})
-          </Text>
+          <Text style={homeStyles.buttonText}>Live SOS</Text>
         </Pressable>
 
         <Pressable
-          style={[adminStyles.menuTabBtn, adminTab === 'cases' && adminStyles.menuTabBtnActive]}
-          onPress={() => setAdminTab('cases')}
+          style={homeStyles.button}
+          onPress={() => router.push('/admin-cases' as any)}
           accessibilityRole="button"
         >
-          <Text
-            style={[
-              adminStyles.menuTabText,
-              adminTab === 'cases' && adminStyles.menuTabTextActive,
-            ]}
-          >
-            📋 Incident Cases ({casesCount})
-          </Text>
+          <Text style={homeStyles.buttonText}>Incident Cases</Text>
         </Pressable>
-      </View>
-
-      {/* Tab Content */}
-      {adminTab === 'sos' ? (
-        <AdminSosTab officerName={currentUser.fullName} onCountChange={setSosCount} />
-      ) : (
-        <AdminCasesTab officerName={currentUser.fullName} onCountChange={setCasesCount} />
-      )}
-
-      <Text style={adminStyles.footerNote}>
-        SafeSpace Campus Safety & Security Subsystem • CAT304 Official Administration Module
-      </Text>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
-const adminStyles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F172A' },
-  content: { padding: 18, paddingTop: 24, paddingBottom: 40 },
-  headerCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#334155',
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#F6F8F7',
   },
-  topActionRow: {
+  scrollContent: {
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingTop: 10,
+    paddingBottom: 30,
+  },
+  headerCard: {
+    width: '100%',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 12,
-  },
-  btnGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  securityBadge: {
-    backgroundColor: '#1E3A8A',
-    borderColor: '#3B82F6',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+    marginBottom: 24,
     borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+    gap: 8,
   },
-  securityBadgeText: {
-    color: '#93C5FD',
-    fontSize: 10,
+  greetingText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#172A3A',
     fontWeight: 'bold',
-    letterSpacing: 0.5,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   switchBtn: {
-    backgroundColor: '#334155',
+    backgroundColor: '#E7ECE9',
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 8,
     borderRadius: 8,
   },
-  switchBtnText: { color: '#94A3B8', fontSize: 11, fontWeight: '600' },
-  logoutBtn: {
-    backgroundColor: '#DC2626',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  switchBtnText: {
+    color: '#172A3A',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  signOutBtn: {
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 8,
   },
-  logoutBtnText: { color: '#FFFFFF', fontSize: 11, fontWeight: 'bold' },
-  officerTitle: { fontSize: 17, fontWeight: 'bold', color: '#F8FAFC', marginBottom: 2 },
-  officerSub: { fontSize: 12, color: '#94A3B8' },
-  menuTabRow: {
-    flexDirection: 'row',
-    backgroundColor: '#1E293B',
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#334155',
-    gap: 6,
-  },
-  menuTabBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  menuTabBtnActive: { backgroundColor: '#2563EB' },
-  menuTabText: { color: '#94A3B8', fontSize: 13, fontWeight: '700' },
-  menuTabTextActive: { color: '#FFFFFF' },
-  footerNote: {
-    color: '#475569',
-    fontSize: 11,
-    textAlign: 'center',
-    marginTop: 20,
-    lineHeight: 16,
+  signOutText: {
+    color: '#DC2626',
+    fontSize: 12,
+    fontWeight: 'bold',
   },
 });
