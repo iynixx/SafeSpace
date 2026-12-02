@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { subscribeToStudentCases } from '../services/caseApiService';
 import {
   SafeAreaView,
   ScrollView,
@@ -13,7 +14,6 @@ import CaseDetailModal from '../features/myCase/caseDetails';
 import {
   CaseStatus,
   IncidentCase,
-  MOCK_STUDENT_CASES,
 } from '../features/report/types';
 
 const STATUS_FILTERS: Array<'All' | CaseStatus> = [
@@ -25,9 +25,15 @@ const STATUS_FILTERS: Array<'All' | CaseStatus> = [
 
 export default function CasesScreen() {
   const router = useRouter();
+  const [cases, setCases] = useState<IncidentCase[]>([]);
 
-  // Owner-only cases (will connect to GET /api/v1/cases/mine)
-  const [cases] = useState<IncidentCase[]>(MOCK_STUDENT_CASES);
+  useEffect(() => {
+    const unsubscribe = subscribeToStudentCases((liveCases) => {
+      setCases(liveCases);
+    });
+    return () => unsubscribe();
+  }, []);
+
   const [selectedFilter, setSelectedFilter] = useState<'All' | CaseStatus>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCase, setSelectedCase] = useState<IncidentCase | null>(null);
@@ -57,7 +63,6 @@ export default function CasesScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Page Title */}
         <View style={styles.pageTitleContainer}>

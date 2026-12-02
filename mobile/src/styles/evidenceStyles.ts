@@ -202,17 +202,6 @@ export const evidenceStyles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
   },
-  simButton: {
-    backgroundColor: '#BC8734',
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  simButtonText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
-  },
   emptyVaultCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 10,
