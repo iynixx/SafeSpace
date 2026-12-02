@@ -1,82 +1,28 @@
-import React, { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  ActivityIndicator,
-  Linking,
-  Alert,
-} from 'react-native';
-import {
-  getActiveIncidentsApi,
-  acknowledgeSOSApi,
-  SOSIncidentDetail,
-} from '../../services/sosApiService';
+import React, { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { authService, UserSession } from '../../services/authService';
+import AdminCasesTab from './AdminCasesTab';
+import AdminSosTab from './AdminSosTab';
 
 interface SecurityAdminDashboardProps {
   onSwitchToStudent?: () => void;
   onLogout?: () => void;
 }
 
-export default function SecurityAdminDashboard({ onSwitchToStudent, onLogout }: SecurityAdminDashboardProps) {
-  const [incidents, setIncidents] = useState<SOSIncidentDetail[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [actingIncidentId, setActingIncidentId] = useState<string | null>(null);
+export default function SecurityAdminDashboard({
+  onSwitchToStudent,
+  onLogout,
+}: SecurityAdminDashboardProps) {
+  const [adminTab, setAdminTab] = useState<'sos' | 'cases'>('sos');
+  const [sosCount, setSosCount] = useState<number>(0);
+  const [casesCount, setCasesCount] = useState<number>(0);
+
   const currentUser: UserSession = authService.getCurrentUser() || {
     userId: 'USR-ADMIN-01',
     email: 'security@usm.my',
     fullName: 'Officer Razak (USM Security Command)',
     role: 'ROLE_ADMIN',
     token: 'DEMO-TOKEN-ADMIN',
-  };
-
-  useEffect(() => {
-    void fetchActiveIncidents();
-    const interval = setInterval(() => {
-      void fetchActiveIncidents(true);
-    }, 5000); // 5-second polling for live alert updates
-    return () => clearInterval(interval);
-  }, []);
-
-  const fetchActiveIncidents = async (silent = false) => {
-    if (!silent) setLoading(true);
-    const res = await getActiveIncidentsApi();
-    if (res.success && res.data) {
-      setIncidents(res.data);
-    }
-    if (!silent) setLoading(false);
-  };
-
-  const handleAcknowledge = async (incident: SOSIncidentDetail) => {
-    setActingIncidentId(incident.incidentId);
-    const res = await acknowledgeSOSApi(
-      incident.incidentId,
-      currentUser.fullName,
-      'Campus Patrol Unit Alpha dispatched to coordinates'
-    );
-
-    if (res.success) {
-      Alert.alert(
-        'Patrol Dispatched',
-        `Incident ${incident.incidentId} acknowledged. Student screen has been notified that your patrol is en route.`
-      );
-      void fetchActiveIncidents(true);
-    } else {
-      Alert.alert('Error', res.error || 'Failed to acknowledge incident.');
-    }
-    setActingIncidentId(null);
-  };
-
-  const handleOpenMap = (lat: number | null, lon: number | null, studentId: string) => {
-    if (lat === null || lon === null) {
-      Alert.alert('No GPS', 'Student has not yet acquired GPS coordinates.');
-      return;
-    }
-    const url = `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
-    void Linking.openURL(url);
   };
 
   return (
@@ -115,128 +61,41 @@ export default function SecurityAdminDashboard({ onSwitchToStudent, onLogout }: 
         </Text>
       </View>
 
-      {/* Incident Queue Section Header */}
-      <View style={adminStyles.queueHeaderRow}>
-        <Text style={adminStyles.queueTitle}>
-          🚨 Live Emergency Incidents ({incidents.length})
-        </Text>
+      {/* Admin Navigation Menu: Live SOS vs Incident Cases */}
+      <View style={adminStyles.menuTabRow}>
         <Pressable
-          style={adminStyles.refreshBtn}
-          onPress={() => fetchActiveIncidents()}
+          style={[adminStyles.menuTabBtn, adminTab === 'sos' && adminStyles.menuTabBtnActive]}
+          onPress={() => setAdminTab('sos')}
           accessibilityRole="button"
         >
-          <Text style={adminStyles.refreshBtnText}>⟳ Refresh</Text>
+          <Text
+            style={[adminStyles.menuTabText, adminTab === 'sos' && adminStyles.menuTabTextActive]}
+          >
+            🚨 Live SOS ({sosCount})
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={[adminStyles.menuTabBtn, adminTab === 'cases' && adminStyles.menuTabBtnActive]}
+          onPress={() => setAdminTab('cases')}
+          accessibilityRole="button"
+        >
+          <Text
+            style={[
+              adminStyles.menuTabText,
+              adminTab === 'cases' && adminStyles.menuTabTextActive,
+            ]}
+          >
+            📋 Incident Cases ({casesCount})
+          </Text>
         </Pressable>
       </View>
 
-      {loading ? (
-        <ActivityIndicator size="large" color="#B54545" style={{ marginTop: 24 }} />
-      ) : incidents.length === 0 ? (
-        <View style={adminStyles.emptyCard}>
-          <Text style={adminStyles.emptyIcon}>🛡️</Text>
-          <Text style={adminStyles.emptyTitle}>Campus All Clear</Text>
-          <Text style={adminStyles.emptySub}>
-            No active SOS distress signals currently reported on campus.
-          </Text>
-        </View>
+      {/* Tab Content */}
+      {adminTab === 'sos' ? (
+        <AdminSosTab officerName={currentUser.fullName} onCountChange={setSosCount} />
       ) : (
-        incidents.map((incident) => {
-          const isAck = incident.status === 'ACKNOWLEDGED';
-
-          return (
-            <View
-              key={incident.incidentId}
-              style={[adminStyles.incidentCard, isAck && adminStyles.incidentCardAck]}
-            >
-              <View style={adminStyles.cardTopRow}>
-                <View>
-                  <Text style={adminStyles.incidentIdText}>{incident.incidentId}</Text>
-                  <Text style={adminStyles.studentText}>
-                    User: <Text style={{ fontWeight: 'bold' }}>{incident.studentId}</Text>
-                  </Text>
-                </View>
-
-                <View
-                  style={[
-                    adminStyles.statusPill,
-                    isAck ? adminStyles.statusPillAck : adminStyles.statusPillAlert,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      adminStyles.statusPillText,
-                      isAck ? adminStyles.statusPillTextAck : adminStyles.statusPillTextAlert,
-                    ]}
-                  >
-                    {isAck ? '✓ PATROL DISPATCHED' : '● ACTION REQUIRED'}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Incident Details */}
-              <View style={adminStyles.detailsBox}>
-                <Text style={adminStyles.detailLine}>
-                  Mode: <Text style={adminStyles.bold}>{incident.mode}</Text>
-                </Text>
-                <Text style={adminStyles.detailLine}>
-                  Time Triggered:{' '}
-                  <Text style={adminStyles.bold}>
-                    {new Date(incident.createdAt).toLocaleTimeString()}
-                  </Text>
-                </Text>
-                <Text style={adminStyles.detailLine}>
-                  Coordinates:{' '}
-                  {incident.latitude !== null && incident.longitude !== null ? (
-                    <Text style={[adminStyles.bold, { color: '#00695C' }]}>
-                      {incident.latitude.toFixed(5)}, {incident.longitude.toFixed(5)}{' '}
-                      {incident.accuracy ? `(±${incident.accuracy.toFixed(0)}m)` : ''}
-                    </Text>
-                  ) : (
-                    <Text style={{ fontStyle: 'italic', color: '#D32F2F' }}>
-                      GPS Fix Pending...
-                    </Text>
-                  )}
-                </Text>
-                {incident.acknowledgedBy && (
-                  <Text style={[adminStyles.detailLine, { color: '#2E7D32', marginTop: 4 }]}>
-                    Acknowledged by: <Text style={adminStyles.bold}>{incident.acknowledgedBy}</Text>
-                  </Text>
-                )}
-              </View>
-
-              {/* Action Buttons */}
-              <View style={adminStyles.actionRow}>
-                <Pressable
-                  style={adminStyles.mapBtn}
-                  onPress={() =>
-                    handleOpenMap(incident.latitude, incident.longitude, incident.studentId)
-                  }
-                  accessibilityRole="button"
-                >
-                  <Text style={adminStyles.mapBtnText}>🗺️ View on Maps</Text>
-                </Pressable>
-
-                {!isAck && (
-                  <Pressable
-                    style={[
-                      adminStyles.ackBtn,
-                      actingIncidentId === incident.incidentId && { opacity: 0.5 },
-                    ]}
-                    onPress={() => handleAcknowledge(incident)}
-                    disabled={actingIncidentId === incident.incidentId}
-                    accessibilityRole="button"
-                  >
-                    {actingIncidentId === incident.incidentId ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <Text style={adminStyles.ackBtnText}>🚨 Dispatch Patrol Unit</Text>
-                    )}
-                  </Pressable>
-                )}
-              </View>
-            </View>
-          );
-        })
+        <AdminCasesTab officerName={currentUser.fullName} onCountChange={setCasesCount} />
       )}
 
       <Text style={adminStyles.footerNote}>
@@ -247,15 +106,8 @@ export default function SecurityAdminDashboard({ onSwitchToStudent, onLogout }: 
 }
 
 const adminStyles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#0F172A',
-  },
-  content: {
-    padding: 18,
-    paddingTop: 24,
-    paddingBottom: 40,
-  },
+  container: { flex: 1, backgroundColor: '#0F172A' },
+  content: { padding: 18, paddingTop: 24, paddingBottom: 40 },
   headerCard: {
     backgroundColor: '#1E293B',
     borderRadius: 16,
@@ -272,11 +124,7 @@ const adminStyles = StyleSheet.create({
     gap: 8,
     marginBottom: 12,
   },
-  btnGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
+  btnGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   securityBadge: {
     backgroundColor: '#1E3A8A',
     borderColor: '#3B82F6',
@@ -297,174 +145,35 @@ const adminStyles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 8,
   },
-  switchBtnText: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '600',
-  },
+  switchBtnText: { color: '#94A3B8', fontSize: 11, fontWeight: '600' },
   logoutBtn: {
     backgroundColor: '#DC2626',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
   },
-  logoutBtnText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: 'bold',
-  },
-  officerTitle: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#F8FAFC',
-    marginBottom: 2,
-  },
-  officerSub: {
-    fontSize: 12,
-    color: '#94A3B8',
-  },
-  queueHeaderRow: {
+  logoutBtnText: { color: '#FFFFFF', fontSize: 11, fontWeight: 'bold' },
+  officerTitle: { fontSize: 17, fontWeight: 'bold', color: '#F8FAFC', marginBottom: 2 },
+  officerSub: { fontSize: 12, color: '#94A3B8' },
+  menuTabRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  queueTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#F8FAFC',
-  },
-  refreshBtn: {
     backgroundColor: '#1E293B',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 16,
     borderWidth: 1,
     borderColor: '#334155',
+    gap: 6,
   },
-  refreshBtnText: {
-    color: '#38BDF8',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  emptyCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
-    padding: 32,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  emptyIcon: {
-    fontSize: 36,
-    marginBottom: 10,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#F8FAFC',
-    marginBottom: 4,
-  },
-  emptySub: {
-    fontSize: 12,
-    color: '#64748B',
-    textAlign: 'center',
-    lineHeight: 16,
-  },
-  incidentCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 14,
-    borderLeftWidth: 5,
-    borderLeftColor: '#EF4444',
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  incidentCardAck: {
-    borderLeftColor: '#10B981',
-  },
-  cardTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 10,
-  },
-  incidentIdText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#F8FAFC',
-  },
-  studentText: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginTop: 2,
-  },
-  statusPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  statusPillAlert: {
-    backgroundColor: '#7F1D1D',
-  },
-  statusPillAck: {
-    backgroundColor: '#064E3B',
-  },
-  statusPillText: {
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
-  statusPillTextAlert: {
-    color: '#FCA5A5',
-  },
-  statusPillTextAck: {
-    color: '#6EE7B7',
-  },
-  detailsBox: {
-    backgroundColor: '#0F172A',
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 12,
-  },
-  detailLine: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginBottom: 3,
-  },
-  bold: {
-    fontWeight: 'bold',
-    color: '#F1F5F9',
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  mapBtn: {
+  menuTabBtn: {
     flex: 1,
-    backgroundColor: '#334155',
     paddingVertical: 10,
     borderRadius: 8,
     alignItems: 'center',
   },
-  mapBtnText: {
-    color: '#E2E8F0',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  ackBtn: {
-    flex: 2,
-    backgroundColor: '#DC2626',
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ackBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: 'bold',
-  },
+  menuTabBtnActive: { backgroundColor: '#2563EB' },
+  menuTabText: { color: '#94A3B8', fontSize: 13, fontWeight: '700' },
+  menuTabTextActive: { color: '#FFFFFF' },
   footerNote: {
     color: '#475569',
     fontSize: 11,

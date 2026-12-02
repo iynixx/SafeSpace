@@ -1,3 +1,4 @@
+import * as Location from 'expo-location';
 import {
   AudioModule,
   RecordingPresets,
@@ -28,9 +29,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { evidenceStyles as styles } from '../../styles/evidenceStyles';
 import {
-  dispatchAutoLockedEvidenceToDatabase,
-  loadLocalEvidenceVault,
-  saveLocalEvidenceVault,
+  deleteEvidenceFromCloud,
+  loadUserEvidenceFromCloud,
+  saveEvidenceToCloud,
 } from './evidenceApi';
 import {
   EvidenceLifecycleState,
@@ -38,7 +39,7 @@ import {
   MediaType,
 } from './evidenceTypes';
 
-const MAX_DURATION_SEC = 900; // 15 minutes per SafeSpace specification
+const MAX_DURATION_SEC = 120; // 2 minutes per SafeSpace specification
 
 type EvidenceTopTab = 'capture' | 'activity';
 
@@ -68,14 +69,18 @@ export default function EvidenceScreen() {
   const [audioTrackWidth, setAudioTrackWidth] = useState<number>(0);
   const [loadedAudioId, setLoadedAudioId] = useState<string | null>(null);
 
-  // Real hardware permissions, recorders, and in-app audio/video players
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const audioPlayer = useAudioPlayer(null);
   const audioStatus = useAudioPlayerStatus(audioPlayer);
+
+  const activePlaybackUri = selectedItem
+    ? selectedItem.storageUrl || selectedItem.fileUri
+    : null;
+
   const videoPlayer = useVideoPlayer(
-    selectedItem?.mediaType === 'video' ? selectedItem.fileUri : null,
+    selectedItem?.mediaType === 'video' ? activePlaybackUri : null,
     (player) => {
       player.loop = false;
     }
@@ -83,6 +88,8 @@ export default function EvidenceScreen() {
   const cameraRef = useRef<CameraView | null>(null);
   const stopReasonRef = useRef<'manual' | 'auto'>('manual');
   const elapsedRef = useRef<number>(0);
+  const recordingStartMsRef = useRef<number>(0);
+  const autoStopTriggeredRef = useRef<boolean>(false);
   const pendingAutoStartVideoRef = useRef<boolean>(false);
 
   const isRecording = recorderState === 'RECORDING';
@@ -90,30 +97,32 @@ export default function EvidenceScreen() {
   const hasCam = Boolean(cameraPermission?.granted);
   const isPermissionReady = selectedMediaType === 'audio' ? hasMic : hasMic && hasCam;
 
-  // Load persisted My Activity records from app-private storage on mount
-  useEffect(() => {
-    (async () => {
-      const saved = await loadLocalEvidenceVault();
+  const refreshUserEvidence = async () => {
+    try {
+      const saved = await loadUserEvidenceFromCloud();
       setEvidenceList(saved);
-    })();
+    } catch (error) {
+      console.warn('Failed to load My Activity from Firestore:', error);
+    }
+  };
+
+  useEffect(() => {
+    refreshUserEvidence();
   }, []);
 
-  // Preload selected audio file into audioPlayer so duration & progress bar are immediately ready
   useEffect(() => {
-    if (selectedItem?.mediaType === 'audio') {
-      audioPlayer.replace({ uri: selectedItem.fileUri });
+    if (selectedItem?.mediaType === 'audio' && activePlaybackUri) {
+      audioPlayer.replace({ uri: activePlaybackUri });
       setLoadedAudioId(selectedItem.id);
     } else {
       setLoadedAudioId(null);
     }
-  }, [selectedItem?.id, selectedItem?.mediaType, selectedItem?.fileUri]);
+  }, [selectedItem?.id, selectedItem?.mediaType, activePlaybackUri]);
 
-  // Keep elapsedRef in sync so async video recording resolves with exact duration
   useEffect(() => {
     elapsedRef.current = elapsedSec;
   }, [elapsedSec]);
 
-  // Reset camera state when switching away from video or leaving capture tab
   useEffect(() => {
     if (selectedMediaType !== 'video' || activeTab !== 'capture') {
       setIsCameraReady(false);
@@ -122,33 +131,33 @@ export default function EvidenceScreen() {
     }
   }, [selectedMediaType, activeTab]);
 
-  // 15-minute (900s) automatic stop countdown
+  // Drift-free 2-minute (120s) automatic stop countdown
   useEffect(() => {
     if (!isRecording) return;
 
+    if (recordingStartMsRef.current === 0) {
+      recordingStartMsRef.current = Date.now();
+    }
+    autoStopTriggeredRef.current = false;
+
     const interval = setInterval(() => {
-      setElapsedSec((prev) => {
-        if (prev + 1 >= MAX_DURATION_SEC) {
-          clearInterval(interval);
+      const realElapsed = Math.floor((Date.now() - recordingStartMsRef.current) / 1000);
+      if (realElapsed >= MAX_DURATION_SEC) {
+        clearInterval(interval);
+        setElapsedSec(MAX_DURATION_SEC);
+        elapsedRef.current = MAX_DURATION_SEC;
+        if (!autoStopTriggeredRef.current) {
+          autoStopTriggeredRef.current = true;
           triggerAutoStop();
-          return MAX_DURATION_SEC;
         }
-        return prev + 1;
-      });
-    }, 1000);
+      } else {
+        setElapsedSec(realElapsed);
+        elapsedRef.current = realElapsed;
+      }
+    }, 250);
 
     return () => clearInterval(interval);
   }, [isRecording]);
-
-  const updateAndPersistVault = async (updater: (prev: EvidenceRecord[]) => EvidenceRecord[]) => {
-    setEvidenceList((prev) => {
-      const next = updater(prev);
-      saveLocalEvidenceVault(next).catch(() => {
-        // Ignore background persistence error
-      });
-      return next;
-    });
-  };
 
   const ensurePermissions = async (forType: MediaType = selectedMediaType): Promise<boolean> => {
     const micStatus = await AudioModule.requestRecordingPermissionsAsync();
@@ -179,10 +188,11 @@ export default function EvidenceScreen() {
       setRecorderState('IDLE');
     }
 
+    await Location.requestForegroundPermissionsAsync();
     return true;
   };
 
-  // Memory-safe SHA-256 computation using 64KB boundary slices (prevents Android OutOfMemoryError on 15-min videos)
+  // Memory-safe SHA-256 computation using 64KB boundary slices
   const computeMemorySafeSha256 = async (fileUri: string, fileSize: number): Promise<string> => {
     const CHUNK_BYTES = 65536; // 64 KB
     if (fileSize <= CHUNK_BYTES * 3) {
@@ -213,7 +223,36 @@ export default function EvidenceScreen() {
     return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, compositePayload);
   };
 
-  // Persist recorded file to app-private directory, compute SHA-256, and send 15m auto-lock to DB
+  const detectExactGpsLocation = async (): Promise<string> => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        return 'GPS Location Unavailable';
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const { latitude, longitude } = position.coords;
+
+      // Match ReportsScreen.tsx reverse-geocoding format
+      const places = await Location.reverseGeocodeAsync({ latitude, longitude });
+      const place = places[0];
+      const addressParts = [
+        place?.name,
+        place?.street,
+        place?.district || place?.city,
+      ].filter(Boolean);
+
+      return addressParts.length > 0
+        ? `${addressParts.join(', ')} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`
+        : `GPS Coordinates: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+    } catch {
+      return 'GPS Location Unavailable';
+    }
+  };
+
+  // Hash media file, upload to Cloudinary + Firestore My Activity, and auto-create Case at 2m
   const finalizeCapturedFile = async (
     rawUri: string | null | undefined,
     durationSec: number,
@@ -226,6 +265,7 @@ export default function EvidenceScreen() {
     }
 
     try {
+      setRecorderState('UPLOADING');
       const id = `evi_${Date.now().toString().slice(-6)}`;
       const ext = selectedMediaType === 'audio' ? 'm4a' : 'mp4';
       const privateDir = `${FileSystem.documentDirectory}safespace_evidence/`;
@@ -239,11 +279,15 @@ export default function EvidenceScreen() {
       const sha256Full = await computeMemorySafeSha256(destUri, exactBytes);
       const sha256Preview = `${sha256Full.slice(0, 16)}...${sha256Full.slice(-16)}`;
 
+      const detectedLocation = autoStopped
+        ? await detectExactGpsLocation()
+        : undefined;
+
       const record: EvidenceRecord = {
         id,
         mediaType: selectedMediaType,
         durationSec: Math.max(durationSec, 1),
-        createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        createdAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
         autoStopped,
         state: autoStopped ? 'LOCKED' : 'DRAFT_SAVED',
         locked: autoStopped,
@@ -251,38 +295,31 @@ export default function EvidenceScreen() {
         fileSizeLabel: formatBytes(exactBytes),
         sha256Full,
         sha256Preview,
-        storagePath: autoStopped
-          ? `evidence/student_test/${id}/v1.enc`
-          : `private/safespace_evidence/${id}.${ext}`,
+        storagePath: `private/safespace_evidence/${id}.${ext}`,
+        ...(detectedLocation ? { locationText: detectedLocation } : {}),
       };
 
+      const savedRecord = await saveEvidenceToCloud(record);
+      setEvidenceList((prev) => [savedRecord, ...prev]);
+      setElapsedSec(0);
+      elapsedRef.current = 0;
+      recordingStartMsRef.current = 0;
+      setRecorderState('IDLE');
+
       if (autoStopped) {
-        setRecorderState('UPLOADING');
-        const dispatchResult = await dispatchAutoLockedEvidenceToDatabase(record);
-        record.adminSynced = dispatchResult.synced;
-        record.adminSyncNote = dispatchResult.message;
-
-        await updateAndPersistVault((prev) => [record, ...prev]);
-        setElapsedSec(0);
-        setRecorderState('IDLE');
-
         Alert.alert(
-          '15-Minute Auto-Lock Complete',
-          `Recording locked read-only and saved to My Activity.\n\nDatabase Status: ${dispatchResult.message}`
+          '2-Minute Auto-Lock & Case Created',
+          `Recording locked read-only, uploaded to My Activity, and submitted as Case ${savedRecord.linkedCaseId} to the Admin Dashboard.`
         );
       } else {
-        await updateAndPersistVault((prev) => [record, ...prev]);
-        setElapsedSec(0);
-        setRecorderState('IDLE');
-
         Alert.alert(
-          'Draft Saved to My Activity',
-          `Saved ${id} (${record.fileSizeLabel}) to local private storage with SHA-256 verification. Open the My Activity tab to play back.`
+          'Saved to My Activity Database',
+          `Uploaded ${id} (${savedRecord.fileSizeLabel}) with SHA-256 verification. You can play/delete it in My Activity or select it when submitting a Case.`
         );
       }
     } catch (error) {
       setRecorderState('RETRYABLE_FAILURE');
-      Alert.alert('Storage Error', `Failed to save or hash evidence file: ${String(error)}`);
+      Alert.alert('Cloud Upload Error', `Failed to upload evidence: ${String(error)}`);
     }
   };
 
@@ -290,26 +327,31 @@ export default function EvidenceScreen() {
     if (!cameraRef.current) return;
     try {
       stopReasonRef.current = 'manual';
+      autoStopTriggeredRef.current = false;
       setElapsedSec(0);
       elapsedRef.current = 0;
+      recordingStartMsRef.current = Date.now();
 
       await setAudioModeAsync({
-        allowsRecording: false,
+        allowsRecording: true,
         playsInSilentMode: true,
       });
       setRecorderState('RECORDING');
 
       const videoResult = await cameraRef.current.recordAsync({
-        maxDuration: MAX_DURATION_SEC,
+        maxDuration: MAX_DURATION_SEC + 5,
       });
-      const reachedLimit = elapsedRef.current >= MAX_DURATION_SEC - 30;
+
       const isAuto =
-        (stopReasonRef.current as 'manual' | 'auto') === 'auto' || reachedLimit;
+        (stopReasonRef.current as 'manual' | 'auto') === 'auto' ||
+        autoStopTriggeredRef.current ||
+        elapsedRef.current >= MAX_DURATION_SEC - 2;
       const finalDuration = isAuto ? MAX_DURATION_SEC : elapsedRef.current;
       await finalizeCapturedFile(videoResult?.uri, finalDuration, isAuto);
     } catch (error) {
       setRecorderState('RETRYABLE_FAILURE');
       setElapsedSec(0);
+      recordingStartMsRef.current = 0;
       Alert.alert('Recording Failed', `Could not start capture: ${String(error)}`);
     }
   };
@@ -327,9 +369,11 @@ export default function EvidenceScreen() {
   const handleSelectTopTab = (tab: EvidenceTopTab) => {
     if (isRecording) return;
     setActiveTab(tab);
+    if (tab === 'activity') {
+      refreshUserEvidence();
+    }
   };
 
-  // Switch to Video Capture without popping up OS prompts prematurely (consistent with Audio Capture)
   const handleSelectVideoMode = async () => {
     if (isRecording) return;
     try {
@@ -338,7 +382,7 @@ export default function EvidenceScreen() {
         playsInSilentMode: true,
       });
     } catch {
-      // Ignore if audio mode was not previously locked
+      // Ignore
     }
 
     setIsCameraReady(false);
@@ -352,8 +396,10 @@ export default function EvidenceScreen() {
 
     try {
       stopReasonRef.current = 'manual';
+      autoStopTriggeredRef.current = false;
       setElapsedSec(0);
       elapsedRef.current = 0;
+      recordingStartMsRef.current = Date.now();
 
       if (selectedMediaType === 'audio') {
         await setAudioModeAsync({
@@ -372,6 +418,7 @@ export default function EvidenceScreen() {
       }
     } catch (error) {
       pendingAutoStartVideoRef.current = false;
+      recordingStartMsRef.current = 0;
       setRecorderState('RETRYABLE_FAILURE');
       setElapsedSec(0);
       Alert.alert('Recording Failed', `Could not start capture: ${String(error)}`);
@@ -420,13 +467,6 @@ export default function EvidenceScreen() {
     }
   };
 
-  // Test shortcut: jumps timer to 14:58 so you can verify the 15:00 auto-stop & DB dispatch in 2 seconds
-  const handleSimulate15MinLimit = () => {
-    if (!isRecording) return;
-    setElapsedSec(898);
-    elapsedRef.current = 898;
-  };
-
   const handleFlipCamera = () => {
     if (isRecording || !hasCam) return;
     setIsCameraReady(false);
@@ -440,9 +480,10 @@ export default function EvidenceScreen() {
         playsInSilentMode: true,
       });
 
+      const uriToPlay = item.storageUrl || item.fileUri;
       if (item.mediaType === 'audio') {
         if (loadedAudioId !== item.id) {
-          audioPlayer.replace({ uri: item.fileUri });
+          audioPlayer.replace({ uri: uriToPlay });
           setLoadedAudioId(item.id);
         }
 
@@ -478,47 +519,38 @@ export default function EvidenceScreen() {
     audioPlayer.seekTo(targetSec);
   };
 
-  const handleRetryDatabaseSync = async (item: EvidenceRecord) => {
-    const result = await dispatchAutoLockedEvidenceToDatabase(item);
-    const updatedItem: EvidenceRecord = {
-      ...item,
-      adminSynced: result.synced,
-      adminSyncNote: result.message,
-    };
-    await updateAndPersistVault((prev) =>
-      prev.map((entry) => (entry.id === item.id ? updatedItem : entry))
-    );
-    setSelectedItem(updatedItem);
-    Alert.alert('Database Sync Status', result.message);
-  };
-
   const handleDeleteDraft = (item: EvidenceRecord) => {
     if (item.locked) {
       Alert.alert(
         'Action Denied',
-        '15-minute auto-uploaded evidence is locked read-only and cannot be deleted.'
+        '2-minute auto-uploaded evidence is locked read-only and cannot be deleted.'
       );
       return;
     }
 
-    Alert.alert('Delete Local Draft?', `Remove ${item.id} from My Activity and private storage?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            audioPlayer.pause();
-            videoPlayer.pause();
-            await FileSystem.deleteAsync(item.fileUri, { idempotent: true });
-          } catch {
-            // Ignore if already removed
-          }
-          await updateAndPersistVault((prev) => prev.filter((e) => e.id !== item.id));
-          setSelectedItem(null);
+    Alert.alert(
+      'Delete Recording?',
+      `Remove ${item.id} from your My Activity database?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              audioPlayer.pause();
+              videoPlayer.pause();
+              await deleteEvidenceFromCloud(item);
+              await FileSystem.deleteAsync(item.fileUri, { idempotent: true });
+              setEvidenceList((prev) => prev.filter((e) => e.id !== item.id));
+              setSelectedItem(null);
+            } catch (error) {
+              Alert.alert('Delete Failed', `Could not delete from database: ${String(error)}`);
+            }
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
 
   const handleCloseModal = () => {
@@ -526,14 +558,13 @@ export default function EvidenceScreen() {
       audioPlayer.pause();
       videoPlayer.pause();
     } catch {
-      // Ignore player cleanup error
+      // Ignore
     }
     setSelectedItem(null);
   };
 
   const remainingSec = Math.max(MAX_DURATION_SEC - elapsedSec, 0);
 
-  // Compute live audio playback progress percentage
   const activeAudioDuration =
     selectedItem?.mediaType === 'audio'
       ? audioStatus.duration > 0
@@ -592,10 +623,9 @@ export default function EvidenceScreen() {
         </View>
 
         {activeTab === 'capture' ? (
-          /* Tab 1: Evidence Capture */
           <View>
             <Text style={styles.tabDescription}>
-              Record audio or video with SHA-256 verification and automatic 15-minute lock.
+              Record audio or video with SHA-256 verification and automatic 2-minute lock.
             </Text>
 
             <View style={styles.card}>
@@ -608,7 +638,6 @@ export default function EvidenceScreen() {
                 </View>
               </View>
 
-              {/* Media Type Selector */}
               <View style={styles.toggleRow}>
                 <TouchableOpacity
                   disabled={isRecording}
@@ -649,7 +678,6 @@ export default function EvidenceScreen() {
                 </TouchableOpacity>
               </View>
 
-              {/* Live OS Permission Status (Read-only once Granted; tappable only when Not Granted) */}
               <TouchableOpacity
                 disabled={isRecording || isPermissionReady}
                 style={styles.permissionRow}
@@ -667,7 +695,6 @@ export default function EvidenceScreen() {
                 </Text>
               </TouchableOpacity>
 
-              {/* Live Camera Preview mounted only after camera permission is granted */}
               {selectedMediaType === 'video' && (
                 <View style={styles.cameraContainer}>
                   {hasCam ? (
@@ -676,6 +703,7 @@ export default function EvidenceScreen() {
                       style={styles.cameraPreview}
                       facing={cameraFacing}
                       mode="video"
+                      mute={false}
                       videoQuality="480p"
                       onCameraReady={handleCameraReady}
                       onMountError={(e) => {
@@ -703,20 +731,18 @@ export default function EvidenceScreen() {
                 </View>
               )}
 
-              {/* Timer Display */}
               <View style={styles.timerBox}>
                 <Text style={styles.timerMain}>{formatSeconds(elapsedSec)}</Text>
                 <Text style={styles.timerSub}>
-                  Remaining before 15-min auto-lock: {formatSeconds(remainingSec)}
+                  Remaining before 2-min auto-lock: {formatSeconds(remainingSec)}
                 </Text>
                 {isRecording && selectedMediaType === 'audio' && (
                   <Text style={styles.foregroundNotice}>
-                    Active microphone capture — saving to local My Activity storage.
+                    Active microphone capture — will upload to My Activity database on stop.
                   </Text>
                 )}
               </View>
 
-              {/* Start / Stop Controls */}
               {!isRecording ? (
                 <TouchableOpacity style={styles.startButton} onPress={handleStartRecording}>
                   <Text style={styles.startButtonText}>
@@ -726,27 +752,22 @@ export default function EvidenceScreen() {
               ) : (
                 <View style={styles.activeControls}>
                   <TouchableOpacity style={styles.stopButton} onPress={handleManualStop}>
-                    <Text style={styles.stopButtonText}>Stop & Save Draft</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity style={styles.simButton} onPress={handleSimulate15MinLimit}>
-                    <Text style={styles.simButtonText}>Test 14:58 → 15:00 Auto-Stop</Text>
+                    <Text style={styles.stopButtonText}>Stop & Save to My Activity</Text>
                   </TouchableOpacity>
                 </View>
               )}
             </View>
           </View>
         ) : (
-          /* Tab 2: My Activity */
           <View>
             <Text style={styles.tabDescription}>
-              Review saved recordings, play back media in-app, and inspect SHA-256 digests.
+              Cloud recordings linked to your account. Tap any item to play back or inspect SHA-256.
             </Text>
 
             {evidenceList.length === 0 ? (
               <View style={styles.emptyVaultCard}>
                 <Text style={styles.emptyVaultText}>
-                  No recordings yet. Switch to Evidence Capture to record audio or video evidence.
+                  No recordings found in your account yet. Switch to Evidence Capture to record audio or video.
                 </Text>
               </View>
             ) : (
@@ -771,7 +792,7 @@ export default function EvidenceScreen() {
                           item.locked ? styles.statusPillTextLocked : styles.statusPillTextDraft
                         }
                       >
-                        {item.locked ? 'LOCKED (15M)' : 'DRAFT'}
+                        {item.locked ? 'LOCKED (2M)' : 'READY TO ATTACH'}
                       </Text>
                     </View>
                   </View>
@@ -783,11 +804,9 @@ export default function EvidenceScreen() {
                   <Text style={styles.evidenceHash} numberOfLines={1}>
                     SHA-256: {item.sha256Preview}
                   </Text>
-                  {item.locked && (
+                  {item.linkedCaseId && (
                     <Text style={styles.adminSyncTag}>
-                      {item.adminSynced
-                        ? 'Admin DB: Synced for Dashboard Review'
-                        : 'Admin DB: Locked & Queued for Dashboard Sync'}
+                      Auto-Submitted Case ID: {item.linkedCaseId}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -814,7 +833,6 @@ export default function EvidenceScreen() {
           <ScrollView contentContainerStyle={styles.modalContent}>
             {selectedItem && (
               <>
-                {/* In-App Video Player or Interactive Audio Scrubber */}
                 {selectedItem.mediaType === 'video' ? (
                   <View style={styles.videoPlaybackBox}>
                     <VideoView
@@ -873,7 +891,7 @@ export default function EvidenceScreen() {
                 <Text style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Duration: </Text>
                   {formatSeconds(selectedItem.durationSec)} (
-                  {selectedItem.autoStopped ? 'Auto-stopped at 15m' : 'Manual stop'})
+                  {selectedItem.autoStopped ? 'Auto-stopped at 2m' : 'Manual stop'})
                 </Text>
 
                 <Text style={styles.detailRow}>
@@ -887,8 +905,8 @@ export default function EvidenceScreen() {
                 </Text>
 
                 <Text style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Local Storage URI: </Text>
-                  {selectedItem.fileUri}
+                  <Text style={styles.detailLabel}>Cloud Storage URL: </Text>
+                  {selectedItem.storageUrl || selectedItem.fileUri}
                 </Text>
 
                 <View style={styles.modalActions}>
@@ -910,26 +928,15 @@ export default function EvidenceScreen() {
                       style={styles.deleteBtn}
                       onPress={() => handleDeleteDraft(selectedItem)}
                     >
-                      <Text style={styles.deleteBtnText}>Delete Draft</Text>
+                      <Text style={styles.deleteBtnText}>Delete Recording</Text>
                     </TouchableOpacity>
                   ) : (
-                    <>
-                      <View style={styles.lockedBanner}>
-                        <Text style={styles.lockedBannerText}>
-                          Read-only locked record —{' '}
-                          {selectedItem.adminSyncNote ||
-                            'Sent to database for Admin Dashboard review.'}
-                        </Text>
-                      </View>
-                      {!selectedItem.adminSynced && (
-                        <TouchableOpacity
-                          style={styles.simButton}
-                          onPress={() => handleRetryDatabaseSync(selectedItem)}
-                        >
-                          <Text style={styles.simButtonText}>Retry Sync to Admin Database</Text>
-                        </TouchableOpacity>
-                      )}
-                    </>
+                    <View style={styles.lockedBanner}>
+                      <Text style={styles.lockedBannerText}>
+                        Read-only locked record — Auto-submitted as Case{' '}
+                        {selectedItem.linkedCaseId} for Admin Dashboard review.
+                      </Text>
+                    </View>
                   )}
                 </View>
               </>
