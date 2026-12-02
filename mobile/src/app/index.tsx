@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -90,27 +89,6 @@ export default function HomeScreen() {
             <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: 'bold' }}>Sign Out</Text>
           </Pressable>
         </View>
-
-        {/* Admin Quick Shortcut if logged in as Campus Security */}
-        {currentUser?.role === 'ROLE_ADMIN' && (
-          <Pressable
-            style={{
-              width: '100%',
-              backgroundColor: '#0F172A',
-              padding: 12,
-              borderRadius: 10,
-              marginBottom: 16,
-              alignItems: 'center',
-              borderWidth: 1,
-              borderColor: '#334155',
-            }}
-            onPress={() => router.push('/sos')}
-          >
-            <Text style={{ color: '#38BDF8', fontWeight: 'bold', fontSize: 13 }}>
-              🛡️ Open USM Security Command Console →
-            </Text>
-          </Pressable>
-        )}
 
       {/* SafeSpace Application Logo */}
       <Image
