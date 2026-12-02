@@ -21,10 +21,17 @@ interface SecurityAdminDashboardProps {
   onLogout?: () => void;
 }
 
-export default function SecurityAdminDashboard({ onSwitchToStudent, onLogout }: SecurityAdminDashboardProps) {
+const FILTER_CATEGORIES = ['All', 'Submitted', 'Under Review', 'Closed'] as const;
+type FilterCategory = (typeof FILTER_CATEGORIES)[number];
+
+export default function SecurityAdminDashboard({
+  onSwitchToStudent,
+  onLogout,
+}: SecurityAdminDashboardProps) {
   const [incidents, setIncidents] = useState<SOSIncidentDetail[]>([]);
   const [loading, setLoading] = useState(true);
   const [actingIncidentId, setActingIncidentId] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<FilterCategory>('All');
   const currentUser: UserSession = authService.getCurrentUser() || {
     userId: 'USR-ADMIN-01',
     email: 'security@usm.my',
@@ -79,6 +86,22 @@ export default function SecurityAdminDashboard({ onSwitchToStudent, onLogout }: 
     void Linking.openURL(url);
   };
 
+  const filteredIncidents = incidents.filter((incident) => {
+    if (selectedCategory === 'All') return true;
+    const normalizedStatus = String(incident.status).toUpperCase();
+
+    if (selectedCategory === 'Submitted') {
+      return normalizedStatus === 'SUBMITTED' || normalizedStatus === 'ACTIVE';
+    }
+    if (selectedCategory === 'Under Review') {
+      return normalizedStatus === 'UNDER REVIEW' || normalizedStatus === 'ACKNOWLEDGED';
+    }
+    if (selectedCategory === 'Closed') {
+      return normalizedStatus === 'CLOSED' || normalizedStatus === 'RESOLVED';
+    }
+    return true;
+  });
+
   return (
     <ScrollView style={adminStyles.container} contentContainerStyle={adminStyles.content}>
       {/* Security Header Banner */}
@@ -118,7 +141,7 @@ export default function SecurityAdminDashboard({ onSwitchToStudent, onLogout }: 
       {/* Incident Queue Section Header */}
       <View style={adminStyles.queueHeaderRow}>
         <Text style={adminStyles.queueTitle}>
-          🚨 Live Emergency Incidents ({incidents.length})
+          🚨 Live Emergency Incidents ({filteredIncidents.length})
         </Text>
         <Pressable
           style={adminStyles.refreshBtn}
@@ -129,9 +152,41 @@ export default function SecurityAdminDashboard({ onSwitchToStudent, onLogout }: 
         </Pressable>
       </View>
 
+      {/* Category Filter Pills */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={adminStyles.filterRow}
+      >
+        {FILTER_CATEGORIES.map((category) => {
+          const isActive = selectedCategory === category;
+          return (
+            <Pressable
+              key={category}
+              onPress={() => setSelectedCategory(category)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isActive }}
+              style={[
+                adminStyles.filterPill,
+                isActive && adminStyles.filterPillActive,
+              ]}
+            >
+              <Text
+                style={[
+                  adminStyles.filterPillText,
+                  isActive && adminStyles.filterPillTextActive,
+                ]}
+              >
+                {category}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
       {loading ? (
         <ActivityIndicator size="large" color="#B54545" style={{ marginTop: 24 }} />
-      ) : incidents.length === 0 ? (
+      ) : filteredIncidents.length === 0 ? (
         <View style={adminStyles.emptyCard}>
           <Text style={adminStyles.emptyIcon}>🛡️</Text>
           <Text style={adminStyles.emptyTitle}>Campus All Clear</Text>
@@ -140,7 +195,7 @@ export default function SecurityAdminDashboard({ onSwitchToStudent, onLogout }: 
           </Text>
         </View>
       ) : (
-        incidents.map((incident) => {
+        filteredIncidents.map((incident) => {
           const isAck = incident.status === 'ACKNOWLEDGED';
 
           return (
@@ -346,6 +401,33 @@ const adminStyles = StyleSheet.create({
     color: '#38BDF8',
     fontSize: 12,
     fontWeight: '600',
+  },
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 16,
+  },
+  filterPill: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: '#1E293B',
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  filterPillActive: {
+    backgroundColor: '#38BDF8',
+    borderColor: '#38BDF8',
+  },
+  filterPillText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#94A3B8',
+  },
+  filterPillTextActive: {
+    color: '#0F172A',
+    fontWeight: 'bold',
   },
   emptyCard: {
     backgroundColor: '#1E293B',
