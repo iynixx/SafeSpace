@@ -1,12 +1,6 @@
-
 import React from 'react';
-import ModulePlaceholder from '../components/ModulePlaceholder';
+import ChatbotScreen from '../features/chatbot/ChatbotScreen';
 
-export default function ChatbotScreen() {
-  return (
-    <ModulePlaceholder
-      title="NLP Triage Chatbot"
-      description="Chat support, five urgency levels and recommended actions."
-    />
-  );
+export default function ChatbotRoute() {
+  return <ChatbotScreen />;
 }

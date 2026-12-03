@@ -86,7 +86,6 @@ class AuthService {
       if (response.ok) {
         const data: UserSession = await response.json();
         data.fullName = 'User';
-        this.currentSession = data;
         return { success: true, data };
       }
 

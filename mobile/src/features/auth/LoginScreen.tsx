@@ -140,18 +140,6 @@ export default function LoginScreen() {
             )}
           </TouchableOpacity>
 
-          {/* Predefined Admin shortcut */}
-          <View style={styles.hintRow}>
-            <Text style={styles.hintLabel}>Predefined Admin:</Text>
-            <TouchableOpacity
-              style={[styles.hintChip, styles.hintChipAdmin]}
-              onPress={() => fillHint('admin')}
-              disabled={loading}
-            >
-              <Text style={styles.hintChipText}>🛡️ Admin</Text>
-            </TouchableOpacity>
-          </View>
-
           {/* Switch to Sign Up */}
           <View style={styles.signupPromptRow}>
             <Text style={styles.signupPromptText}>Don't have an account? </Text>

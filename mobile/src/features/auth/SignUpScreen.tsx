@@ -62,11 +62,11 @@ export default function SignUpScreen() {
 
     Alert.alert(
       'Account Created!',
-      'Your SafeSpace account has been successfully registered. You are now signed in.',
+      'Your SafeSpace account has been registered. Please sign in with your credentials.',
       [
         {
-          text: 'Continue to Home →',
-          onPress: () => router.replace('/' as any),
+          text: 'Go to Sign In →',
+          onPress: () => router.replace('/login' as any),
         },
       ]
     );

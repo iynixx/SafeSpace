@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -14,6 +13,7 @@ import { useRouter, type Href } from 'expo-router';
 
 import { styles } from '../styles/homeStyles';
 import { authService, UserSession } from '../services/authService';
+import { requestAppPermissionsOnce } from '../services/permissionsService';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -24,8 +24,11 @@ export default function HomeScreen() {
     const user = authService.getCurrentUser();
     if (!user || !user.token || user.token === '') {
       router.replace('/login' as any);
-    } else {
-      setCurrentUser(user);
+      return;
+    }
+    setCurrentUser(user);
+    if (user.role !== 'ROLE_ADMIN') {
+      void requestAppPermissionsOnce();
     }
   }, []);
 
@@ -47,8 +50,12 @@ export default function HomeScreen() {
     { name: 'Record Evidence', path: '/evidence' },
     { name: 'Chat Support', path: '/chatbot' },
     { name: 'Report Incident', path: '/reports' },
-    { name: 'My Cases', path: '/cases' },
+    { name: 'My Cases', path: '/cases' as any },
   ];
+
+  if (!currentUser || !currentUser.token) {
+    return null;
+  }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#F6F8F7' }} edges={['top', 'left', 'right']}>
@@ -107,7 +114,7 @@ export default function HomeScreen() {
             onPress={() => router.push('/sos')}
           >
             <Text style={{ color: '#38BDF8', fontWeight: 'bold', fontSize: 13 }}>
-              🛡️ Open USM Security Command Console →
+              🛡️ Open SafeSpace Admin Console →
             </Text>
           </Pressable>
         )}
