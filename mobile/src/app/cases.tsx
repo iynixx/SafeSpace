@@ -119,12 +119,7 @@ export default function CasesScreen() {
           filteredCases.map((item) => {
             const badge = getStatusBadgeStyle(item.status);
             return (
-              <TouchableOpacity
-                key={item.caseId}
-                style={styles.card}
-                activeOpacity={0.85}
-                onPress={() => setSelectedCase(item)}
-              >
+              <View key={item.caseId} style={styles.card}>
                 <View style={styles.caseHeaderRow}>
                   <Text style={styles.caseIdText}>{item.caseId}</Text>
                   <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
@@ -146,9 +141,14 @@ export default function CasesScreen() {
                   <Text style={styles.caseFooterText}>
                     Attachments: {item.attachments.length} file(s)
                   </Text>
-                  <Text style={styles.viewDetailsLink}>View Receipt & Status →</Text>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => setSelectedCase(item)}
+                  >
+                    <Text style={styles.viewDetailsLink}>View Receipt & Status →</Text>
+                  </TouchableOpacity>
                 </View>
-              </TouchableOpacity>
+              </View>
             );
           })
         )}

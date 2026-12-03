@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
-  Linking,
   Pressable,
   StyleSheet,
   Text,
@@ -19,6 +18,7 @@ import { CaseStatus, IncidentCase } from '../report/types';
 interface AdminCasesTabProps {
   officerName: string;
   onCountChange?: (count: number) => void;
+  onSelectCase?: (item: IncidentCase) => void;
 }
 
 const STATUS_FILTERS: Array<'All' | CaseStatus> = [
@@ -30,15 +30,11 @@ const STATUS_FILTERS: Array<'All' | CaseStatus> = [
 
 const CASE_STATUS_OPTIONS: CaseStatus[] = ['Submitted', 'Under Review', 'Closed'];
 
-function getPlayableEvidenceUrl(uri: string, mimeType?: string): string {
-  const isVideo = mimeType === 'video/mp4' || uri.toLowerCase().endsWith('.mp4');
-  if (isVideo && uri.includes('/video/upload/') && !uri.includes('/ac_aac')) {
-    return uri.replace('/video/upload/', '/video/upload/vc_h264,ac_aac/');
-  }
-  return uri;
-}
-
-export default function AdminCasesTab({ officerName, onCountChange }: AdminCasesTabProps) {
+export default function AdminCasesTab({
+  officerName,
+  onCountChange,
+  onSelectCase,
+}: AdminCasesTabProps) {
   const [adminCases, setAdminCases] = useState<IncidentCase[]>([]);
   const [selectedFilter, setSelectedFilter] = useState<'All' | CaseStatus>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -96,7 +92,7 @@ export default function AdminCasesTab({ officerName, onCountChange }: AdminCases
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle}>Incident Cases ({filteredCases.length})</Text>
         <Text style={styles.pageSubtitle}>
-          Filter submitted dossiers, inspect attached evidence, and update review status.
+          Filter submitted dossiers, tap 'View Details & Evidence' to inspect attached evidence, and update review status.
         </Text>
       </View>
 
@@ -142,6 +138,7 @@ export default function AdminCasesTab({ officerName, onCountChange }: AdminCases
 
           return (
             <View key={item.caseId} style={styles.caseCard}>
+              {/* Non-clickable Card Header & Details */}
               <View style={styles.cardTopRow}>
                 <View style={{ flex: 1, paddingRight: 8 }}>
                   <Text style={styles.caseIdText}>{item.caseId}</Text>
@@ -162,48 +159,24 @@ export default function AdminCasesTab({ officerName, onCountChange }: AdminCases
                 <Text style={styles.detailLine}>
                   Location: <Text style={styles.bold}>{item.locationText}</Text>
                 </Text>
-                <Text style={styles.descriptionText}>{item.description}</Text>
+                <Text style={styles.descriptionText} numberOfLines={2}>
+                  {item.description}
+                </Text>
+              </View>
 
-                {item.attachments && item.attachments.length > 0 && (
-                  <View style={styles.attachmentSection}>
-                    <Text style={styles.attachmentHeader}>
-                      Attached Evidence ({item.attachments.length}):
-                    </Text>
-                    {item.attachments.map((file) => (
-                      <View key={file.id} style={styles.evidenceItemBox}>
-                        <Text style={styles.evidenceItemTitle}>
-                          {file.label} • {file.durationOrSize}
-                        </Text>
-                        {file.sha256 && (
-                          <Text style={styles.evidenceHashText} numberOfLines={1}>
-                            SHA-256: {file.sha256}
-                          </Text>
-                        )}
-                        {file.uri && (
-                          <Pressable
-                            style={styles.openEvidenceBtn}
-                            onPress={() => {
-                              if (file.uri?.startsWith('http')) {
-                                const playableUrl = getPlayableEvidenceUrl(file.uri, file.type);
-                                void Linking.openURL(playableUrl);
-                              } else {
-                                Alert.alert(
-                                  'Local File Only',
-                                  'This file was attached from local device storage without a cloud URL.'
-                                );
-                              }
-                            }}
-                            accessibilityRole="button"
-                          >
-                            <Text style={styles.openEvidenceBtnText}>
-                              ▶ Open Attached Evidence
-                            </Text>
-                          </Pressable>
-                        )}
-                      </View>
-                    ))}
-                  </View>
-                )}
+              {/* Only clicking 'View Details & Evidence →' opens the Pop-up Modal */}
+              <View style={styles.cardFooterRow}>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => {
+                    setOpenDropdownCaseId(null);
+                    onSelectCase?.(item);
+                  }}
+                >
+                  <Text style={styles.viewDetailsLink}>
+                    View Details & Evidence →
+                  </Text>
+                </TouchableOpacity>
               </View>
 
               {/* Tracking Status Dropdown */}
@@ -378,7 +351,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F7F9F7',
     borderRadius: 8,
     padding: 12,
-    marginBottom: 12,
+    marginBottom: 10,
     borderWidth: 1,
     borderColor: '#E7ECE9',
   },
@@ -397,47 +370,21 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     marginTop: 6,
   },
-  attachmentSection: {
-    marginTop: 10,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#E7ECE9',
-    gap: 8,
-  },
-  attachmentHeader: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#1D3442',
-  },
-  evidenceItemBox: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: '#CBD5D0',
-  },
-  evidenceItemTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#1D3442',
-  },
-  evidenceHashText: {
-    fontSize: 11,
-    color: '#4A5D68',
-    marginTop: 2,
-  },
-  openEvidenceBtn: {
-    marginTop: 8,
-    backgroundColor: '#267D78',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+  cardFooterRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
     alignItems: 'center',
+    paddingTop: 8,
+    paddingBottom: 10,
+    marginBottom: 8,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: '#E7ECE9',
   },
-  openEvidenceBtnText: {
-    color: '#FFFFFF',
+  viewDetailsLink: {
     fontSize: 12,
     fontWeight: '700',
+    color: '#267D78',
   },
   dropdownWrapper: {
     marginTop: 2,

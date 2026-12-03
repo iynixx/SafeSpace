@@ -43,6 +43,17 @@ const MAX_DURATION_SEC = 120; // 2 minutes per SafeSpace specification
 
 type EvidenceTopTab = 'capture' | 'activity';
 
+function getLocalTimestamp(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  const seconds = String(now.getSeconds()).padStart(2, '0');
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+}
+
 function formatSeconds(totalSeconds: number): string {
   const safeSeconds = Math.max(0, Math.floor(totalSeconds));
   const mins = Math.floor(safeSeconds / 60);
@@ -287,7 +298,7 @@ export default function EvidenceScreen() {
         id,
         mediaType: selectedMediaType,
         durationSec: Math.max(durationSec, 1),
-        createdAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+        createdAt: getLocalTimestamp(),        
         autoStopped,
         state: autoStopped ? 'LOCKED' : 'DRAFT_SAVED',
         locked: autoStopped,

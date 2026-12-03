@@ -1,29 +1,66 @@
 import React from 'react';
-import { Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import {
+  Alert,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { CASE_COLORS, myCaseStyles as styles } from '../../styles/MyCasestyles';
 import { CaseStatus, IncidentCase } from '../../features/report/types';
 
 interface Props {
   caseItem: IncidentCase | null;
   onClose: () => void;
+  showLifecycleProgress?: boolean;
 }
 
 const STATUS_STEPS: CaseStatus[] = ['Submitted', 'Under Review', 'Closed'];
 
-export default function CaseDetailModal({ caseItem, onClose }: Props) {
+function getPlayableEvidenceUrl(uri: string, mimeType?: string): string {
+  const isVideo = mimeType === 'video/mp4' || uri.toLowerCase().endsWith('.mp4');
+  if (isVideo && uri.includes('/video/upload/') && !uri.includes('/ac_aac')) {
+    return uri.replace('/video/upload/', '/video/upload/vc_h264,ac_aac/');
+  }
+  return uri;
+}
+
+export default function CaseDetailModal({
+  caseItem,
+  onClose,
+  showLifecycleProgress = true,
+}: Props) {
   if (!caseItem) return null;
 
   const currentStepIndex = STATUS_STEPS.indexOf(caseItem.status);
+  const attachments = caseItem.attachments || [];
 
   return (
     <Modal
       visible={caseItem !== null}
-      animationType="slide"
+      animationType="fade"
       transparent
+      statusBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalCard}>
+      <View
+        style={[
+          styles.modalOverlay,
+          {
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.78)',
+            justifyContent: 'center',
+            padding: 20,
+          },
+        ]}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+
+        <View style={[styles.modalCard, { maxHeight: '76%', paddingVertical: 16 }]}>
           <View style={styles.caseHeaderRow}>
             <Text style={styles.caseIdText}>{caseItem.caseId}</Text>
             <Text style={{ fontSize: 13, fontWeight: '700', color: CASE_COLORS.teal }}>
@@ -31,7 +68,11 @@ export default function CaseDetailModal({ caseItem, onClose }: Props) {
             </Text>
           </View>
 
-          <ScrollView style={styles.detailScroll}>
+          <ScrollView
+            style={[styles.detailScroll, { flexShrink: 1 }]}
+            contentContainerStyle={{ paddingBottom: 20 }}
+            showsVerticalScrollIndicator
+          >
             <Text style={[styles.detailLabel, { marginTop: 0 }]}>Category</Text>
             <Text style={styles.detailValue}>{caseItem.category}</Text>
 
@@ -44,41 +85,89 @@ export default function CaseDetailModal({ caseItem, onClose }: Props) {
             <Text style={styles.detailLabel}>Narrative Description</Text>
             <Text style={styles.detailValue}>{caseItem.description}</Text>
 
-            <Text style={styles.detailLabel}>Case Lifecycle Progress</Text>
-            {STATUS_STEPS.map((step, index) => {
-              const isCompleted = index <= currentStepIndex;
-              return (
-                <View key={step} style={styles.timelineRow}>
-                  <View
-                    style={
-                      isCompleted ? styles.timelineDotActive : styles.timelineDotPending
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.timelineText,
-                      !isCompleted && { color: CASE_COLORS.textMuted },
-                    ]}
-                  >
-                    {step}
-                    {step === caseItem.status ? ' (Current)' : ''}
-                  </Text>
-                </View>
-              );
-            })}
+            {showLifecycleProgress && (
+              <>
+                <Text style={styles.detailLabel}>Case Lifecycle Progress</Text>
+                {STATUS_STEPS.map((step, index) => {
+                  const isCompleted = index <= currentStepIndex;
+                  return (
+                    <View key={step} style={styles.timelineRow}>
+                      <View
+                        style={
+                          isCompleted
+                            ? styles.timelineDotActive
+                            : styles.timelineDotPending
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.timelineText,
+                          !isCompleted && { color: CASE_COLORS.textMuted },
+                        ]}
+                      >
+                        {step}
+                        {step === caseItem.status ? ' (Current)' : ''}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </>
+            )}
 
             <Text style={styles.detailLabel}>
-              Linked Evidence ({caseItem.attachments.length})
+              Linked Evidence ({attachments.length})
             </Text>
-            {caseItem.attachments.length === 0 ? (
+            {attachments.length === 0 ? (
               <Text style={styles.detailValue}>No evidence files attached.</Text>
             ) : (
-              caseItem.attachments.map((file) => (
-                <View key={file.id} style={styles.attachmentRow}>
-                  <Text style={styles.attachmentTitle}>{file.label}</Text>
-                  <Text style={styles.attachmentMeta}>
-                    {file.source} • {file.durationOrSize} • SHA-256 Verified
-                  </Text>
+              attachments.map((file) => (
+                <View
+                  key={file.id}
+                  style={[
+                    styles.attachmentRow,
+                    {
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingVertical: 10,
+                    },
+                  ]}
+                >
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={styles.attachmentTitle} numberOfLines={1}>
+                      {file.label}
+                    </Text>
+                    <Text style={styles.attachmentMeta}>
+                      {file.source} • {file.durationOrSize}
+                    </Text>
+                  </View>
+
+                  {file.uri && (
+                    <Pressable
+                      style={{
+                        backgroundColor: CASE_COLORS.teal,
+                        paddingVertical: 6,
+                        paddingHorizontal: 12,
+                        borderRadius: 6,
+                      }}
+                      onPress={() => {
+                        if (file.uri?.startsWith('http')) {
+                          void Linking.openURL(
+                            getPlayableEvidenceUrl(file.uri, file.type)
+                          );
+                        } else {
+                          Alert.alert(
+                            'Local File Only',
+                            'This file was attached from local device storage without a cloud URL.'
+                          );
+                        }
+                      }}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
+                        ▶ View
+                      </Text>
+                    </Pressable>
+                  )}
                 </View>
               ))
             )}
@@ -87,7 +176,11 @@ export default function CaseDetailModal({ caseItem, onClose }: Props) {
             <Text style={styles.detailValue}>{caseItem.updatedAt}</Text>
           </ScrollView>
 
-          <TouchableOpacity style={styles.primaryButton} onPress={onClose}>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            style={[styles.primaryButton, { marginTop: 12 }]}
+            onPress={onClose}
+          >
             <Text style={styles.primaryButtonText}>Close Details</Text>
           </TouchableOpacity>
         </View>
