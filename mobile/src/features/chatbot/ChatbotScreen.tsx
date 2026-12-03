@@ -275,6 +275,24 @@ export default function ChatbotScreen() {
     }
   };
 
+  const handleDirectCall = async (phone: string) => {
+    try {
+      await Linking.openURL(`tel:${phone}`);
+    } catch {
+      Alert.alert('Emergency Dialer', `Please dial ${phone} on your phone.`);
+    }
+  };
+
+  const handleOpenWhatsApp = async (waNumber: string) => {
+    const digits = waNumber.replace(/[^\d]/g, '');
+    const waUrl = `https://wa.me/${digits}`;
+    try {
+      await Linking.openURL(waUrl);
+    } catch {
+      Alert.alert('WhatsApp Unavailable', `Please message +${digits} on WhatsApp.`);
+    }
+  };
+
   const handleActionPress = async (assessment: TriageAssessment) => {
     if (assessment.targetRoute === '/reports') {
       navigateToPrefilledReport(assessment);
@@ -287,19 +305,12 @@ export default function ChatbotScreen() {
     }
 
     if (assessment.helplineNumber) {
-      try {
-        await Linking.openURL(`tel:${assessment.helplineNumber}`);
-      } catch {
-        Alert.alert('Helpline Number', `Please call ${assessment.helplineNumber} for support.`);
-      }
+      await handleDirectCall(assessment.helplineNumber);
+      return;
     }
-  };
 
-  const handleDirectCall = async (phone: string) => {
-    try {
-      await Linking.openURL(`tel:${phone}`);
-    } catch {
-      Alert.alert('Emergency Dialer', `Please dial ${phone} on your phone.`);
+    if (assessment.whatsappNumber) {
+      await handleOpenWhatsApp(assessment.whatsappNumber);
     }
   };
 
@@ -309,7 +320,7 @@ export default function ChatbotScreen() {
         style={styles.flexContainer}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Top Confidential Status Banner with History, New Chat & Exit */}
+        {/* Top Confidential Status Banner with History & New Chat */}
         <View style={styles.headerBanner}>
           <View style={styles.headerRow}>
             <View style={{ flex: 1, paddingRight: 6 }}>
@@ -415,6 +426,7 @@ export default function ChatbotScreen() {
                     </Text>
                     <Text style={styles.actionDesc}>{msg.assessment.actionDescription}</Text>
 
+                    {/* 1st Button (Primary): Befrienders KL 24/7 Call for Level 2 (or route/999 for Levels 3-5) */}
                     <Pressable
                       style={[
                         styles.primaryActionBtn,
@@ -427,23 +439,42 @@ export default function ChatbotScreen() {
                         {msg.assessment.primaryButtonLabel}
                       </Text>
                     </Pressable>
-                      {/* Two Counseling Helplines for Level 2 (Befrienders 24/7 + USM Unit Kaunseling) */}
-                      {msg.assessment.actionType === 'COUNSELING_SUPPORT' && (
-                      <Pressable
-                        style={styles.secondaryActionBtn}
-                        onPress={() =>
-                          void handleDirectCall(
-                            msg.assessment!.secondaryHelplineNumber || '04-6535836'
-                          )
-                        }
-                        accessibilityRole="button"
-                      >
-                        <Text style={styles.secondaryActionBtnText}>
-                          {msg.assessment.secondaryButtonLabel ||
-                            '🏫 Call USM Unit Kaunseling (04-6535836)'}
-                        </Text>
-                      </Pressable>
+
+                    {/* 2nd & 3rd Buttons for Level 2: MIASA 24/7 WhatsApp + USM Unit Kaunseling Call */}
+                    {msg.assessment.actionType === 'COUNSELING_SUPPORT' && (
+                      <>
+                        <Pressable
+                          style={styles.secondaryActionBtn}
+                          onPress={() =>
+                            void handleOpenWhatsApp(
+                              msg.assessment!.whatsappNumber || '60397656088'
+                            )
+                          }
+                          accessibilityRole="button"
+                        >
+                          <Text style={styles.secondaryActionBtnText}>
+                            {msg.assessment.whatsappButtonLabel ||
+                              '💬 WhatsApp MIASA 24/7 (03-97656088)'}
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          style={styles.secondaryActionBtn}
+                          onPress={() =>
+                            void handleDirectCall(
+                              msg.assessment!.secondaryHelplineNumber || '04-6535836'
+                            )
+                          }
+                          accessibilityRole="button"
+                        >
+                          <Text style={styles.secondaryActionBtnText}>
+                            {msg.assessment.secondaryButtonLabel ||
+                              '🏫 Call USM Unit Kaunseling (04-6535836)'}
+                          </Text>
+                        </Pressable>
+                      </>
                     )}
+
                     {/* Pre-Filled Incident Report Handoff for Levels 3 & 4 */}
                     {(msg.assessment.urgencyLevel === 3 || msg.assessment.urgencyLevel === 4) && (
                       <Pressable

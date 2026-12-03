@@ -27,6 +27,8 @@ export interface TriageAssessment {
   primaryButtonLabel: string;
   targetRoute?: '/sos' | '/evidence' | '/reports';
   helplineNumber?: string;
+  whatsappButtonLabel?: string;
+  whatsappNumber?: string;
   secondaryButtonLabel?: string;
   secondaryHelplineNumber?: string;
 }

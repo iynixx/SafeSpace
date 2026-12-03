@@ -153,19 +153,23 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
       reportCategory: 'Other',
       reportSummary: `Wellbeing / distress support inquiry: "${cleaned}"`,
       botReply: isBM
-        ? 'Perasaan tertekan atau cemas dalam situasi ini adalah perkara biasa. Tarik nafas perlahan—anda berada di ruang yang selamat dan sulit. Anda boleh hubungi talian 24/7 Befrienders atau Unit Kaunseling USM.'
-        : 'It is completely understandable to feel overwhelmed right now. Take a slow breath—you are in a safe, confidential space. You can reach Befrienders 24/7 anytime or contact USM Unit Kaunseling during office hours.',
+        ? 'Perasaan tertekan atau cemas adalah perkara biasa. Tarik nafas perlahan—anda berada di ruang yang selamat. Anda boleh hubungi Befrienders KL (24/7), WhatsApp MIASA (24/7) jika lebih selesa menaip, atau hubungi Unit Kaunseling USM.'
+        : 'It is completely understandable to feel overwhelmed right now. Take a slow breath—you are in a safe space. You can call Befrienders KL (24/7), message MIASA (24/7) on WhatsApp if you prefer texting, or contact USM Unit Kaunseling.',
       actionType: 'COUNSELING_SUPPORT',
       actionTitle: isBM
-        ? 'Sokongan Kaunseling & Talian Bantuan Emosi'
-        : 'Counseling & 24/7 Emotional Support Helplines',
+        ? 'Talian Sokongan Psikososial & Kaunseling'
+        : 'Psychosocial & Counseling Support Helplines',
       actionDescription: isBM
-        ? 'Hubungi Befrienders (24/7) untuk sokongan segera atau Unit Kaunseling BHEPA USM untuk sesi kaunseling kampus.'
-        : 'Call Befrienders (24/7) for immediate emotional support or USM Unit Kaunseling (BHEPA) for campus counseling.',
+        ? 'Hubungi talian bantuan 24/7, mesej WhatsApp MIASA, atau hubungi Unit Kaunseling USM.'
+        : 'Call a 24/7 helpline, text MIASA on WhatsApp, or contact USM Unit Kaunseling.',
       primaryButtonLabel: isBM
-        ? '📞 Befrienders 24/7 (03-76272929)'
-        : '📞 Call Befrienders 24/7 (03-76272929)',
+        ? '📞 Befrienders KL 24/7 (03-76272929)'
+        : '📞 Call Befrienders KL 24/7 (03-76272929)',
       helplineNumber: '03-76272929',
+      whatsappButtonLabel: isBM
+        ? '💬 WhatsApp MIASA 24/7 (03-97656088)'
+        : '💬 WhatsApp MIASA 24/7 (03-97656088)',
+      whatsappNumber: '60397656088',
       secondaryButtonLabel: isBM
         ? '🏫 Unit Kaunseling USM (04-6535836)'
         : '🏫 Call USM Unit Kaunseling (04-6535836)',
