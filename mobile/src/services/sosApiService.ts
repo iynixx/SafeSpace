@@ -1,3 +1,4 @@
+
 import { API_BASE_URL } from './apiConfig';
 import { GPSCoordinates } from './locationService';
 import { authService } from './authService';
@@ -48,32 +49,45 @@ export interface BackendHealthResponse {
 
 function getAuthHeaders(includeJson = true): Record<string, string> {
   const headers: Record<string, string> = {};
+
   if (includeJson) {
     headers['Content-Type'] = 'application/json';
   }
+
   const token = authService.getCurrentUser()?.token;
+
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
+
   return headers;
 }
 
-async function parseErrorMessage(response: Response, fallback: string): Promise<string> {
+async function parseErrorMessage(
+  response: Response,
+  fallback: string
+): Promise<string> {
   try {
     const body = await response.json();
+
     if (body && typeof body.message === 'string' && body.message.trim()) {
       return body.message;
     }
   } catch {
-    // ignore JSON parse failure
+    // Ignore JSON parse failure
   }
+
   return fallback;
 }
 
 /**
  * Check if the backend is reachable
  */
-export async function checkSOSBackendHealth(): Promise<{ success: boolean; data?: BackendHealthResponse; error?: string }> {
+export async function checkSOSBackendHealth(): Promise<{
+  success: boolean;
+  data?: BackendHealthResponse;
+  error?: string;
+}> {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 4000);
@@ -83,16 +97,27 @@ export async function checkSOSBackendHealth(): Promise<{ success: boolean; data?
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
     });
+
     clearTimeout(timeoutId);
 
     if (!response.ok) {
-      return { success: false, error: `Backend responded with HTTP ${response.status}` };
+      return {
+        success: false,
+        error: `Backend responded with HTTP ${response.status}`,
+      };
     }
 
     const data: BackendHealthResponse = await response.json();
+
     return { success: true, data };
   } catch (err: any) {
-    return { success: false, error: err.name === 'AbortError' ? 'Connection timed out' : err.message || 'Network error' };
+    return {
+      success: false,
+      error:
+        err.name === 'AbortError'
+          ? 'Connection timed out'
+          : err.message || 'Network error',
+    };
   }
 }
 
@@ -121,14 +146,22 @@ export async function activateSOSApi(
     });
 
     if (!response.ok) {
-      const msg = await parseErrorMessage(response, `Error ${response.status}: Failed to activate SOS`);
+      const msg = await parseErrorMessage(
+        response,
+        `Error ${response.status}: Failed to activate SOS`
+      );
+
       return { success: false, error: msg };
     }
 
     const data: SOSResponse = await response.json();
+
     return { success: true, data };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Network request failed' };
+    return {
+      success: false,
+      error: err.message || 'Network request failed',
+    };
   }
 }
 
@@ -147,21 +180,32 @@ export async function updateSOSLocationApi(
       timestamp: location.timestamp,
     };
 
-    const response = await fetch(`${API_BASE_URL}/sos/${incidentId}/location`, {
-      method: 'PATCH',
-      headers: getAuthHeaders(true),
-      body: JSON.stringify(payload),
-    });
+    const response = await fetch(
+      `${API_BASE_URL}/sos/${incidentId}/location`,
+      {
+        method: 'PATCH',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify(payload),
+      }
+    );
 
     if (!response.ok) {
-      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
+      const msg = await parseErrorMessage(
+        response,
+        `HTTP ${response.status}`
+      );
+
       return { success: false, error: msg };
     }
 
     const data: SOSResponse = await response.json();
+
     return { success: true, data };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to update location' };
+    return {
+      success: false,
+      error: err.message || 'Failed to update location',
+    };
   }
 }
 
@@ -172,20 +216,31 @@ export async function terminateSOSApi(
   incidentId: string
 ): Promise<{ success: boolean; data?: SOSResponse; error?: string }> {
   try {
-    const response = await fetch(`${API_BASE_URL}/sos/${incidentId}/terminate`, {
-      method: 'POST',
-      headers: getAuthHeaders(true),
-    });
+    const response = await fetch(
+      `${API_BASE_URL}/sos/${incidentId}/terminate`,
+      {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+      }
+    );
 
     if (!response.ok) {
-      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
+      const msg = await parseErrorMessage(
+        response,
+        `HTTP ${response.status}`
+      );
+
       return { success: false, error: msg };
     }
 
     const data: SOSResponse = await response.json();
+
     return { success: true, data };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to terminate SOS' };
+    return {
+      success: false,
+      error: err.message || 'Failed to terminate SOS',
+    };
   }
 }
 
@@ -220,14 +275,24 @@ export async function getTrustedContactsApi(
       method: 'GET',
       headers: getAuthHeaders(false),
     });
+
     if (!response.ok) {
-      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
+      const msg = await parseErrorMessage(
+        response,
+        `HTTP ${response.status}`
+      );
+
       return { success: false, error: msg };
     }
+
     const data: TrustedContact[] = await response.json();
+
     return { success: true, data };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Network error' };
+    return {
+      success: false,
+      error: err.message || 'Network error',
+    };
   }
 }
 
@@ -239,19 +304,68 @@ export async function addTrustedContactApi(
 ): Promise<{ success: boolean; data?: TrustedContact; error?: string }> {
   try {
     const { studentId: _ignored, ...safePayload } = payload;
+
     const response = await fetch(`${API_BASE_URL}/contacts`, {
       method: 'POST',
       headers: getAuthHeaders(true),
       body: JSON.stringify(safePayload),
     });
+
     if (!response.ok) {
-      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
+      const msg = await parseErrorMessage(
+        response,
+        `HTTP ${response.status}`
+      );
+
       return { success: false, error: msg };
     }
+
     const data: TrustedContact = await response.json();
+
     return { success: true, data };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to add contact' };
+    return {
+      success: false,
+      error: err.message || 'Failed to add contact',
+    };
+  }
+}
+
+/**
+ * Register a recipient device's native FCM token
+ * for an existing trusted contact.
+ */
+export async function updateTrustedContactFcmTokenApi(
+  contactId: string,
+  fcmToken: string
+): Promise<{ success: boolean; data?: TrustedContact; error?: string }> {
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/contacts/${encodeURIComponent(contactId)}/fcm-token`,
+      {
+        method: 'PATCH',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({ fcmToken }),
+      }
+    );
+
+    if (!response.ok) {
+      const msg = await parseErrorMessage(
+        response,
+        `HTTP ${response.status}`
+      );
+
+      return { success: false, error: msg };
+    }
+
+    const data: TrustedContact = await response.json();
+
+    return { success: true, data };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err.message || 'Failed to register contact device',
+    };
   }
 }
 
@@ -262,17 +376,29 @@ export async function deleteTrustedContactApi(
   contactId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const response = await fetch(`${API_BASE_URL}/contacts/${contactId}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders(false),
-    });
+    const response = await fetch(
+      `${API_BASE_URL}/contacts/${contactId}`,
+      {
+        method: 'DELETE',
+        headers: getAuthHeaders(false),
+      }
+    );
+
     if (!response.ok) {
-      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
+      const msg = await parseErrorMessage(
+        response,
+        `HTTP ${response.status}`
+      );
+
       return { success: false, error: msg };
     }
+
     return { success: true };
   } catch (err: any) {
-    return { success: false, error: err.message };
+    return {
+      success: false,
+      error: err.message,
+    };
   }
 }
 
@@ -289,14 +415,24 @@ export async function getActiveIncidentsApi(): Promise<{
       method: 'GET',
       headers: getAuthHeaders(false),
     });
+
     if (!response.ok) {
-      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
+      const msg = await parseErrorMessage(
+        response,
+        `HTTP ${response.status}`
+      );
+
       return { success: false, error: msg };
     }
+
     const data: SOSIncidentDetail[] = await response.json();
+
     return { success: true, data };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to fetch active incidents' };
+    return {
+      success: false,
+      error: err.message || 'Failed to fetch active incidents',
+    };
   }
 }
 
@@ -309,19 +445,32 @@ export async function acknowledgeSOSApi(
   dispatchNotes: string
 ): Promise<{ success: boolean; data?: SOSResponse; error?: string }> {
   try {
-    const response = await fetch(`${API_BASE_URL}/sos/${incidentId}/acknowledge`, {
-      method: 'POST',
-      headers: getAuthHeaders(true),
-      body: JSON.stringify({ dispatchNotes }),
-    });
+    const response = await fetch(
+      `${API_BASE_URL}/sos/${incidentId}/acknowledge`,
+      {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({ dispatchNotes }),
+      }
+    );
+
     if (!response.ok) {
-      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
+      const msg = await parseErrorMessage(
+        response,
+        `HTTP ${response.status}`
+      );
+
       return { success: false, error: msg };
     }
+
     const data: SOSResponse = await response.json();
+
     return { success: true, data };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to acknowledge SOS' };
+    return {
+      success: false,
+      error: err.message || 'Failed to acknowledge SOS',
+    };
   }
 }
 
@@ -332,17 +481,30 @@ export async function getIncidentDetailApi(
   incidentId: string
 ): Promise<{ success: boolean; data?: SOSIncidentDetail; error?: string }> {
   try {
-    const response = await fetch(`${API_BASE_URL}/sos/${incidentId}`, {
-      method: 'GET',
-      headers: getAuthHeaders(false),
-    });
+    const response = await fetch(
+      `${API_BASE_URL}/sos/${incidentId}`,
+      {
+        method: 'GET',
+        headers: getAuthHeaders(false),
+      }
+    );
+
     if (!response.ok) {
-      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
+      const msg = await parseErrorMessage(
+        response,
+        `HTTP ${response.status}`
+      );
+
       return { success: false, error: msg };
     }
+
     const data: SOSIncidentDetail = await response.json();
+
     return { success: true, data };
   } catch (err: any) {
-    return { success: false, error: err.message || 'Failed to fetch incident' };
+    return {
+      success: false,
+      error: err.message || 'Failed to fetch incident',
+    };
   }
 }

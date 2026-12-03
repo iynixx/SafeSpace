@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import {
   View,
@@ -15,6 +16,7 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authService } from '../../services/authService';
+import { registerFCMDevice } from '../../services/fcmService';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -28,30 +30,56 @@ export default function LoginScreen() {
       setError('Please enter your USM email and password.');
       return;
     }
+
     setLoading(true);
     setError('');
 
-    const result = await authService.login(email.trim(), password.trim());
+    const result = await authService.login(
+      email.trim(),
+      password.trim()
+    );
 
     setLoading(false);
 
     if (!result.success || !result.data) {
-      setError(result.error || 'Login failed. Please check your credentials.');
+      setError(
+        result.error || 'Login failed. Please check your credentials.'
+      );
       return;
     }
 
+    // Register this phone's native FCM token.
+    // Notification registration runs separately so it does not block login.
+    void registerFCMDevice(result.data.token)
+      .then((registration) => {
+        if (!registration.success) {
+          console.warn(
+            '[FCM] Device registration failed:',
+            registration.error
+          );
+        } else {
+          console.log('[FCM] Device registered successfully.');
+        }
+      })
+      .catch((err) => {
+        console.warn('[FCM] Registration error:', err);
+      });
+
     // Route based on role
     if (result.data.role === 'ROLE_ADMIN') {
-      router.replace('/sos'); // Security Admin goes to Security Command Console
+      router.replace('/sos');
     } else {
-      router.replace('/'); // Student goes to SafeSpace Main Home Menu (all proposal modules)
+      router.replace('/');
     }
   };
 
   const fillHint = (preset: 'user' | 'admin') => {
     if (preset === 'admin') {
-      const demoEmail = process.env.EXPO_PUBLIC_DEMO_ADMIN_EMAIL || '';
-      const demoPass = process.env.EXPO_PUBLIC_DEMO_ADMIN_PASSWORD || '';
+      const demoEmail =
+        process.env.EXPO_PUBLIC_DEMO_ADMIN_EMAIL || '';
+      const demoPass =
+        process.env.EXPO_PUBLIC_DEMO_ADMIN_PASSWORD || '';
+
       if (!demoEmail || !demoPass) {
         Alert.alert(
           'Admin Credentials',
@@ -59,9 +87,11 @@ export default function LoginScreen() {
         );
         return;
       }
+
       setEmail(demoEmail);
       setPassword(demoPass);
     }
+
     setError('');
   };
 
@@ -75,92 +105,122 @@ export default function LoginScreen() {
           contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled"
         >
-        {/* SafeSpace Branding Header */}
-        <View style={styles.headerBlock}>
-          <Image
-            source={require('../../../assets/images/safespace-logo.png')}
-            style={styles.logoImage}
-            resizeMode="contain"
-            accessibilityLabel="SafeSpace Logo"
-          />
-          <Text style={styles.appName}>SafeSpace</Text>
-          <Text style={styles.subtitle}>USM Campus Safety Platform</Text>
-          <Text style={styles.tagline}>Emergency Safety &amp; Incident Reporting</Text>
-        </View>
+          {/* SafeSpace Branding Header */}
+          <View style={styles.headerBlock}>
+            <Image
+              source={require('../../../assets/images/safespace-logo.png')}
+              style={styles.logoImage}
+              resizeMode="contain"
+              accessibilityLabel="SafeSpace Logo"
+            />
 
-        {/* Sign-in Card */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Sign In</Text>
-          <Text style={styles.cardSubtitle}>Enter your account credentials</Text>
-
-          {/* Email */}
-          <Text style={styles.label}>Email Address</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. user@usm.my"
-            placeholderTextColor="#9CA3AF"
-            value={email}
-            onChangeText={(v) => { setEmail(v); setError(''); }}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            autoCorrect={false}
-            editable={!loading}
-          />
-
-          {/* Password */}
-          <Text style={styles.label}>Password</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Enter password"
-            placeholderTextColor="#9CA3AF"
-            value={password}
-            onChangeText={(v) => { setPassword(v); setError(''); }}
-            secureTextEntry
-            editable={!loading}
-          />
-
-          {/* Error */}
-          {error !== '' && (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>⚠️ {error}</Text>
-            </View>
-          )}
-
-          {/* Sign In Button */}
-          <TouchableOpacity
-            style={[styles.loginBtn, loading && styles.loginBtnDisabled]}
-            onPress={handleLogin}
-            disabled={loading}
-            activeOpacity={0.85}
-          >
-            {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.loginBtnText}>Sign In →</Text>
-            )}
-          </TouchableOpacity>
-
-          {/* Switch to Sign Up */}
-          <View style={styles.signupPromptRow}>
-            <Text style={styles.signupPromptText}>Don't have an account? </Text>
-            <TouchableOpacity onPress={() => router.push('/signup' as any)}>
-              <Text style={styles.signupPromptLink}>Sign Up</Text>
-            </TouchableOpacity>
+            <Text style={styles.appName}>SafeSpace</Text>
+            <Text style={styles.subtitle}>
+              USM Campus Safety Platform
+            </Text>
+            <Text style={styles.tagline}>
+              Emergency Safety &amp; Incident Reporting
+            </Text>
           </View>
-        </View>
 
-        {/* Footer */}
-        <Text style={styles.footer}>
-          CAT304 · Universiti Sains Malaysia · 2026/27
-        </Text>
-      </ScrollView>
-    </KeyboardAvoidingView>
+          {/* Sign-in Card */}
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Sign In</Text>
+            <Text style={styles.cardSubtitle}>
+              Enter your account credentials
+            </Text>
+
+            {/* Email */}
+            <Text style={styles.label}>Email Address</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. user@usm.my"
+              placeholderTextColor="#9CA3AF"
+              value={email}
+              onChangeText={(v) => {
+                setEmail(v);
+                setError('');
+              }}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              autoCorrect={false}
+              editable={!loading}
+            />
+
+            {/* Password */}
+            <Text style={styles.label}>Password</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter password"
+              placeholderTextColor="#9CA3AF"
+              value={password}
+              onChangeText={(v) => {
+                setPassword(v);
+                setError('');
+              }}
+              secureTextEntry
+              editable={!loading}
+            />
+
+            {/* Error */}
+            {error !== '' && (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>
+                  ⚠️ {error}
+                </Text>
+              </View>
+            )}
+
+            {/* Sign In Button */}
+            <TouchableOpacity
+              style={[
+                styles.loginBtn,
+                loading && styles.loginBtnDisabled,
+              ]}
+              onPress={handleLogin}
+              disabled={loading}
+              activeOpacity={0.85}
+            >
+              {loading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.loginBtnText}>
+                  Sign In →
+                </Text>
+              )}
+            </TouchableOpacity>
+
+            {/* Switch to Sign Up */}
+            <View style={styles.signupPromptRow}>
+              <Text style={styles.signupPromptText}>
+                Don't have an account?{' '}
+              </Text>
+
+              <TouchableOpacity
+                onPress={() => router.push('/signup' as any)}
+              >
+                <Text style={styles.signupPromptLink}>
+                  Sign Up
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Footer */}
+          <Text style={styles.footer}>
+            CAT304 · Universiti Sains Malaysia · 2026/27
+          </Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: '#F0F4F8' },
+  flex: {
+    flex: 1,
+    backgroundColor: '#F0F4F8',
+  },
 
   container: {
     flexGrow: 1,
@@ -171,16 +231,36 @@ const styles = StyleSheet.create({
   },
 
   /* Header */
-  headerBlock: { alignItems: 'center', marginBottom: 24 },
+  headerBlock: {
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+
   logoImage: {
     width: 140,
     height: 140,
     alignSelf: 'center',
     marginBottom: 6,
   },
-  appName: { fontSize: 32, fontWeight: '800', color: '#172A3A', letterSpacing: 0.5 },
-  subtitle: { fontSize: 14, color: '#4B6072', marginTop: 4 },
-  tagline: { fontSize: 12, color: '#78909C', marginTop: 2 },
+
+  appName: {
+    fontSize: 32,
+    fontWeight: '800',
+    color: '#172A3A',
+    letterSpacing: 0.5,
+  },
+
+  subtitle: {
+    fontSize: 14,
+    color: '#4B6072',
+    marginTop: 4,
+  },
+
+  tagline: {
+    fontSize: 12,
+    color: '#78909C',
+    marginTop: 2,
+  },
 
   /* Card */
   card: {
@@ -195,10 +275,27 @@ const styles = StyleSheet.create({
     elevation: 4,
     marginBottom: 24,
   },
-  cardTitle: { fontSize: 22, fontWeight: '700', color: '#172A3A', marginBottom: 4 },
-  cardSubtitle: { fontSize: 13, color: '#78909C', marginBottom: 24 },
 
-  label: { fontSize: 13, fontWeight: '600', color: '#4B6072', marginBottom: 6 },
+  cardTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#172A3A',
+    marginBottom: 4,
+  },
+
+  cardSubtitle: {
+    fontSize: 13,
+    color: '#78909C',
+    marginBottom: 24,
+  },
+
+  label: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#4B6072',
+    marginBottom: 6,
+  },
+
   input: {
     backgroundColor: '#F8FAFC',
     borderWidth: 1.5,
@@ -219,7 +316,11 @@ const styles = StyleSheet.create({
     borderLeftWidth: 4,
     borderLeftColor: '#EF4444',
   },
-  errorText: { color: '#B91C1C', fontSize: 13 },
+
+  errorText: {
+    color: '#B91C1C',
+    fontSize: 13,
+  },
 
   loginBtn: {
     backgroundColor: '#D62828',
@@ -233,8 +334,18 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 6,
   },
-  loginBtnDisabled: { backgroundColor: '#9CA3AF', shadowOpacity: 0 },
-  loginBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', letterSpacing: 0.5 },
+
+  loginBtnDisabled: {
+    backgroundColor: '#9CA3AF',
+    shadowOpacity: 0,
+  },
+
+  loginBtnText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
 
   /* Demo hint chips */
   hintRow: {
@@ -244,7 +355,13 @@ const styles = StyleSheet.create({
     gap: 8,
     flexWrap: 'wrap',
   },
-  hintLabel: { fontSize: 12, color: '#78909C', marginRight: 4 },
+
+  hintLabel: {
+    fontSize: 12,
+    color: '#78909C',
+    marginRight: 4,
+  },
+
   hintChip: {
     backgroundColor: '#EFF6FF',
     borderRadius: 20,
@@ -253,8 +370,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#BFDBFE',
   },
-  hintChipAdmin: { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' },
-  hintChipText: { fontSize: 12, color: '#1E40AF', fontWeight: '600' },
+
+  hintChipAdmin: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+
+  hintChipText: {
+    fontSize: 12,
+    color: '#1E40AF',
+    fontWeight: '600',
+  },
 
   /* Switch prompt */
   signupPromptRow: {
@@ -263,8 +389,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 20,
   },
-  signupPromptText: { fontSize: 13, color: '#64748B' },
-  signupPromptLink: { fontSize: 13, color: '#D62828', fontWeight: 'bold' },
+
+  signupPromptText: {
+    fontSize: 13,
+    color: '#64748B',
+  },
+
+  signupPromptLink: {
+    fontSize: 13,
+    color: '#D62828',
+    fontWeight: 'bold',
+  },
 
   footer: {
     fontSize: 11,
