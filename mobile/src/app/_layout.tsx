@@ -83,6 +83,31 @@ export default function RootLayout() {
           title: 'Explore',
         }}
       />
+
+      {/* Admin Dashboard */}
+      <Stack.Screen
+        name="admin-dashboard"
+        options={{
+          headerShown: false,
+          gestureEnabled: false,
+        }}
+      />
+      
+      {/* Admin Live SOS */}
+      <Stack.Screen
+        name="admin-sos"
+        options={{
+          title: 'Live SOS',
+        }}
+      />
+
+      {/* Admin Incident Cases */}
+      <Stack.Screen
+        name="admin-cases"
+        options={{
+          title: 'Incident Cases',
+        }}
+      />
     </Stack>
   );
 }

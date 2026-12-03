@@ -42,7 +42,7 @@ function mapModule2RecordToEvidenceItem(record: EvidenceRecord): EvidenceItem {
     type: record.mediaType === 'video' ? 'video/mp4' : 'audio/m4a',
     durationOrSize: `${formatDuration(record.durationSec)} • ${record.fileSizeLabel}`,
     capturedAt: record.createdAt,
-    uri: record.fileUri,
+    uri: record.storageUrl || record.fileUri,
     sha256: record.sha256Full,
   };
 }

@@ -83,13 +83,6 @@ export default function CaseDetailModal({ caseItem, onClose }: Props) {
               ))
             )}
 
-            {caseItem.adminNote && (
-              <>
-                <Text style={styles.detailLabel}>Administrator Update</Text>
-                <Text style={styles.detailValue}>{caseItem.adminNote}</Text>
-              </>
-            )}
-
             <Text style={styles.detailLabel}>Last Updated</Text>
             <Text style={styles.detailValue}>{caseItem.updatedAt}</Text>
           </ScrollView>
