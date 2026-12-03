@@ -41,7 +41,7 @@ export default function LoginScreen() {
 
     // Route based on role
     if (result.data.role === 'ROLE_ADMIN') {
-      router.replace('/sos'); // Security Admin goes to Security Command Console
+      router.replace('/admin-dashboard'); // Security Admin goes to Security Command Console
     } else {
       router.replace('/'); // Student goes to SafeSpace Main Home Menu (all proposal modules)
     }

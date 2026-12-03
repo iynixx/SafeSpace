@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { reportStyles as styles } from '../styles/reportStyles';
 import EvidencePickerModal from '../features/report/EvidencePickerModal';
 import {
@@ -20,6 +20,7 @@ import {
   INCIDENT_CATEGORIES,
   SubmittedReceipt,
 } from '../features/report/types';
+import { submitIncidentCaseToFirebase } from '../services/caseApiService';
 
 function getLiveDateTime() {
   const now = new Date();
@@ -55,6 +56,24 @@ export default function ReportsScreen() {
   const [category, setCategory] = useState(INCIDENT_CATEGORIES[0]);
   const [locationText, setLocationText] = useState('');
   const [description, setDescription] = useState('');
+
+  // Pre-fill category & description when navigated from Module 3 NLP Triage Chatbot
+  const params = useLocalSearchParams<{
+    prefillCategory?: string;
+    prefillDescription?: string;
+  }>();
+
+  useEffect(() => {
+    if (
+      params.prefillCategory &&
+      INCIDENT_CATEGORIES.includes(params.prefillCategory)
+    ) {
+      setCategory(params.prefillCategory);
+    }
+    if (params.prefillDescription) {
+      setDescription(params.prefillDescription);
+    }
+  }, [params.prefillCategory, params.prefillDescription]);
 
   // Validation & Modals
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
@@ -149,16 +168,20 @@ export default function ReportsScreen() {
       const randomHex = Math.random().toString(16).substring(2, 8).toUpperCase();
       const { dateStr, timeStr } = getLiveDateTime();
 
-      setReceiptCase({
+      const newCasePayload = {
         caseId: `SS-2026-${randomHex}`,
         category,
         occurredAt: `${dateStr} ${timeStr}`,
         locationText: locationText.trim(),
         description: description.trim(),
-        status: 'Submitted',
+        status: 'Submitted' as const,
         createdAt: `${dateStr} ${timeStr}`,
+        updatedAt: `${dateStr} ${timeStr}`,
         attachments: attachedEvidence,
-      });
+      };
+
+      await submitIncidentCaseToFirebase(newCasePayload);
+      setReceiptCase(newCasePayload);
 
       setShowPreviewModal(false);
       setLocationText('');
@@ -166,6 +189,12 @@ export default function ReportsScreen() {
       setModule2Files([]);
       setLocalFiles([]);
       setValidationErrors([]);
+    } catch (error) {
+      setShowPreviewModal(false);
+      setValidationErrors([
+        `Failed to submit case to Firebase: ${error instanceof Error ? error.message : String(error)}`,
+      ]);
+      setShowValidationModal(true);
     } finally {
       setIsSubmitting(false);
     }

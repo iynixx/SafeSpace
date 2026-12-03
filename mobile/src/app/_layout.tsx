@@ -44,11 +44,11 @@ export default function RootLayout() {
         }}
       />
 
-      {/* Module 2: Evidence Management */}
+      {/* Module 2: Record Evidence */}
       <Stack.Screen
         name="evidence"
         options={{
-          title: 'Evidence Management',
+          title: 'Record Evidence',
         }}
       />
 
@@ -81,6 +81,31 @@ export default function RootLayout() {
         name="explore"
         options={{
           title: 'Explore',
+        }}
+      />
+
+      {/* Admin Dashboard */}
+      <Stack.Screen
+        name="admin-dashboard"
+        options={{
+          headerShown: false,
+          gestureEnabled: false,
+        }}
+      />
+      
+      {/* Admin Live SOS */}
+      <Stack.Screen
+        name="admin-sos"
+        options={{
+          title: 'Live SOS',
+        }}
+      />
+
+      {/* Admin Incident Cases */}
+      <Stack.Screen
+        name="admin-cases"
+        options={{
+          title: 'Incident Cases',
         }}
       />
     </Stack>
