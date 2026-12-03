@@ -20,6 +20,7 @@ import {
   INCIDENT_CATEGORIES,
   SubmittedReceipt,
 } from '../features/report/types';
+import { submitIncidentCaseToFirebase } from '../services/caseApiService';
 
 function getLiveDateTime() {
   const now = new Date();
@@ -167,16 +168,20 @@ export default function ReportsScreen() {
       const randomHex = Math.random().toString(16).substring(2, 8).toUpperCase();
       const { dateStr, timeStr } = getLiveDateTime();
 
-      setReceiptCase({
+      const newCasePayload = {
         caseId: `SS-2026-${randomHex}`,
         category,
         occurredAt: `${dateStr} ${timeStr}`,
         locationText: locationText.trim(),
         description: description.trim(),
-        status: 'Submitted',
+        status: 'Submitted' as const,
         createdAt: `${dateStr} ${timeStr}`,
+        updatedAt: `${dateStr} ${timeStr}`,
         attachments: attachedEvidence,
-      });
+      };
+
+      await submitIncidentCaseToFirebase(newCasePayload);
+      setReceiptCase(newCasePayload);
 
       setShowPreviewModal(false);
       setLocationText('');
@@ -184,6 +189,12 @@ export default function ReportsScreen() {
       setModule2Files([]);
       setLocalFiles([]);
       setValidationErrors([]);
+    } catch (error) {
+      setShowPreviewModal(false);
+      setValidationErrors([
+        `Failed to submit case to Firebase: ${error instanceof Error ? error.message : String(error)}`,
+      ]);
+      setShowValidationModal(true);
     } finally {
       setIsSubmitting(false);
     }
@@ -233,7 +244,7 @@ export default function ReportsScreen() {
               style={styles.primaryButton}
               onPress={() => {
                 setReceiptCase(null);
-                router.replace('/cases' as any);
+                router.replace('/cases');
               }}
             >
               <Text style={styles.primaryButtonText}>View My Cases</Text>

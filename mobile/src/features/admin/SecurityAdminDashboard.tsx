@@ -1,475 +1,159 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
-  View,
-  Text,
+  Image,
   Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
-  ActivityIndicator,
-  Linking,
-  Alert,
+  Text,
+  View,
 } from 'react-native';
-import {
-  getActiveIncidentsApi,
-  acknowledgeSOSApi,
-  SOSIncidentDetail,
-} from '../../services/sosApiService';
-import { authService, UserSession } from '../../services/authService';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { authService } from '../../services/authService';
+import { styles as homeStyles } from '../../styles/homeStyles';
 
 interface SecurityAdminDashboardProps {
-  onSwitchToStudent?: () => void;
   onLogout?: () => void;
 }
 
-export default function SecurityAdminDashboard({ onSwitchToStudent, onLogout }: SecurityAdminDashboardProps) {
-  const [incidents, setIncidents] = useState<SOSIncidentDetail[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [actingIncidentId, setActingIncidentId] = useState<string | null>(null);
-  const currentUser: UserSession = authService.getCurrentUser() || {
-    userId: 'USR-ADMIN-01',
-    email: 'security@usm.my',
-    fullName: 'Officer Razak (USM Security Command)',
-    role: 'ROLE_ADMIN',
-    token: 'DEMO-TOKEN-ADMIN',
-  };
+export default function SecurityAdminDashboard({
+  onLogout,
+}: SecurityAdminDashboardProps) {
+  const router = useRouter();
 
-  useEffect(() => {
-    void fetchActiveIncidents();
-    const interval = setInterval(() => {
-      void fetchActiveIncidents(true);
-    }, 5000); // 5-second polling for live alert updates
-    return () => clearInterval(interval);
-  }, []);
-
-  const fetchActiveIncidents = async (silent = false) => {
-    if (!silent) setLoading(true);
-    const res = await getActiveIncidentsApi();
-    if (res.success && res.data) {
-      setIncidents(res.data);
-    }
-    if (!silent) setLoading(false);
-  };
-
-  const handleAcknowledge = async (incident: SOSIncidentDetail) => {
-    setActingIncidentId(incident.incidentId);
-    const res = await acknowledgeSOSApi(
-      incident.incidentId,
-      currentUser.fullName,
-      'Acknowledged in SafeSpace admin console'
-    );
-
-    if (res.success) {
-      Alert.alert(
-        'Incident Acknowledged',
-        `Incident ${incident.incidentId} has been marked as ACKNOWLEDGED in SafeSpace.`
-      );
-      void fetchActiveIncidents(true);
+  const handleSignOut = () => {
+    if (onLogout) {
+      onLogout();
     } else {
-      Alert.alert('Error', res.error || 'Failed to acknowledge incident.');
+      authService.logout();
+      router.replace('/login' as any);
     }
-    setActingIncidentId(null);
-  };
-
-  const handleOpenMap = (lat: number | null, lon: number | null, studentId: string) => {
-    if (lat === null || lon === null) {
-      Alert.alert('No GPS', 'Student has not yet acquired GPS coordinates.');
-      return;
-    }
-    const url = `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
-    void Linking.openURL(url);
   };
 
   return (
-    <ScrollView style={adminStyles.container} contentContainerStyle={adminStyles.content}>
-      {/* Admin Header Banner */}
-      <View style={adminStyles.headerCard}>
-        <View style={adminStyles.topActionRow}>
-          <View style={adminStyles.securityBadge}>
-            <Text style={adminStyles.securityBadgeText}>🛡️ SAFESPACE ADMIN CONSOLE</Text>
-          </View>
-          <View style={adminStyles.btnGroup}>
-            {onSwitchToStudent && (
-              <Pressable
-                style={adminStyles.switchBtn}
-                onPress={onSwitchToStudent}
-                accessibilityRole="button"
-              >
-                <Text style={adminStyles.switchBtnText}>⇄ User View</Text>
-              </Pressable>
-            )}
-            {onLogout && (
-              <Pressable
-                style={adminStyles.logoutBtn}
-                onPress={onLogout}
-                accessibilityRole="button"
-              >
-                <Text style={adminStyles.logoutBtnText}>Sign Out</Text>
-              </Pressable>
-            )}
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <StatusBar barStyle="dark-content" />
+
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* Top Header Card: Admin & Sign Out */}
+        <View style={styles.headerCard}>
+          <Text style={styles.greetingText}>
+            👤 Admin
+          </Text>
+
+          <View style={styles.headerActions}>
+            <Pressable
+              style={styles.signOutBtn}
+              onPress={handleSignOut}
+              accessibilityRole="button"
+            >
+              <Text style={styles.signOutText}>Sign Out</Text>
+            </Pressable>
           </View>
         </View>
 
-        <Text style={adminStyles.officerTitle}>Admin</Text>
-        <Text style={adminStyles.officerSub}>
-          SafeSpace Incident Responder • Active Monitoring Console
-        </Text>
-      </View>
+        {/* SafeSpace Logo & Branding */}
+        <Image
+          source={require('../../../assets/images/safespace-logo.png')}
+          style={homeStyles.logoImage}
+          resizeMode="contain"
+          accessibilityLabel="SafeSpace Logo"
+        />
 
-      {/* Incident Queue Section Header */}
-      <View style={adminStyles.queueHeaderRow}>
-        <Text style={adminStyles.queueTitle}>
-          🚨 Live Emergency Incidents ({incidents.length})
+        <Text style={homeStyles.logo}>SafeSpace</Text>
+        <Text style={homeStyles.subtitle}>Your safety matters.</Text>
+        <Text style={homeStyles.description}>
+          Monitor live SOS alerts and manage incident cases.
         </Text>
+
+        <Text style={homeStyles.heading}>Admin Dashboard</Text>
+
+        {/* Two Redirect Buttons matching User Home Screen */}
         <Pressable
-          style={adminStyles.refreshBtn}
-          onPress={() => fetchActiveIncidents()}
+          style={homeStyles.button}
+          onPress={() => router.push('/admin-sos' as any)}
           accessibilityRole="button"
         >
-          <Text style={adminStyles.refreshBtnText}>⟳ Refresh</Text>
+          <Text style={homeStyles.buttonText}>Live SOS</Text>
         </Pressable>
-      </View>
 
-      {loading ? (
-        <ActivityIndicator size="large" color="#B54545" style={{ marginTop: 24 }} />
-      ) : incidents.length === 0 ? (
-        <View style={adminStyles.emptyCard}>
-          <Text style={adminStyles.emptyIcon}>🛡️</Text>
-          <Text style={adminStyles.emptyTitle}>Campus All Clear</Text>
-          <Text style={adminStyles.emptySub}>
-            No active SOS distress signals currently reported on campus.
-          </Text>
-        </View>
-      ) : (
-        incidents.map((incident) => {
-          const isAck = incident.status === 'ACKNOWLEDGED';
-
-          return (
-            <View
-              key={incident.incidentId}
-              style={[adminStyles.incidentCard, isAck && adminStyles.incidentCardAck]}
-            >
-              <View style={adminStyles.cardTopRow}>
-                <View>
-                  <Text style={adminStyles.incidentIdText}>{incident.incidentId}</Text>
-                  <Text style={adminStyles.studentText}>
-                    User: <Text style={{ fontWeight: 'bold' }}>{incident.studentId}</Text>
-                  </Text>
-                </View>
-
-                <View
-                  style={[
-                    adminStyles.statusPill,
-                    isAck ? adminStyles.statusPillAck : adminStyles.statusPillAlert,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      adminStyles.statusPillText,
-                      isAck ? adminStyles.statusPillTextAck : adminStyles.statusPillTextAlert,
-                    ]}
-                  >
-                    {isAck ? '✓ PATROL DISPATCHED' : '● ACTION REQUIRED'}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Incident Details */}
-              <View style={adminStyles.detailsBox}>
-                <Text style={adminStyles.detailLine}>
-                  Mode: <Text style={adminStyles.bold}>{incident.mode}</Text>
-                </Text>
-                <Text style={adminStyles.detailLine}>
-                  Time Triggered:{' '}
-                  <Text style={adminStyles.bold}>
-                    {new Date(incident.createdAt).toLocaleTimeString()}
-                  </Text>
-                </Text>
-                <Text style={adminStyles.detailLine}>
-                  Coordinates:{' '}
-                  {incident.latitude !== null && incident.longitude !== null ? (
-                    <Text style={[adminStyles.bold, { color: '#00695C' }]}>
-                      {incident.latitude.toFixed(5)}, {incident.longitude.toFixed(5)}{' '}
-                      {incident.accuracy ? `(±${incident.accuracy.toFixed(0)}m)` : ''}
-                    </Text>
-                  ) : (
-                    <Text style={{ fontStyle: 'italic', color: '#D32F2F' }}>
-                      GPS Fix Pending...
-                    </Text>
-                  )}
-                </Text>
-                {incident.acknowledgedBy && (
-                  <Text style={[adminStyles.detailLine, { color: '#2E7D32', marginTop: 4 }]}>
-                    Acknowledged by: <Text style={adminStyles.bold}>{incident.acknowledgedBy}</Text>
-                  </Text>
-                )}
-              </View>
-
-              {/* Action Buttons */}
-              <View style={adminStyles.actionRow}>
-                <Pressable
-                  style={adminStyles.mapBtn}
-                  onPress={() =>
-                    handleOpenMap(incident.latitude, incident.longitude, incident.studentId)
-                  }
-                  accessibilityRole="button"
-                >
-                  <Text style={adminStyles.mapBtnText}>🗺️ View on Maps</Text>
-                </Pressable>
-
-                {!isAck && (
-                  <Pressable
-                    style={[
-                      adminStyles.ackBtn,
-                      actingIncidentId === incident.incidentId && { opacity: 0.5 },
-                    ]}
-                    onPress={() => handleAcknowledge(incident)}
-                    disabled={actingIncidentId === incident.incidentId}
-                    accessibilityRole="button"
-                  >
-                    {actingIncidentId === incident.incidentId ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <Text style={adminStyles.ackBtnText}>🚨 Dispatch Patrol Unit</Text>
-                    )}
-                  </Pressable>
-                )}
-              </View>
-            </View>
-          );
-        })
-      )}
-
-      <Text style={adminStyles.footerNote}>
-        SafeSpace Campus Safety & Security Subsystem • CAT304 Official Administration Module
-      </Text>
-    </ScrollView>
+        <Pressable
+          style={homeStyles.button}
+          onPress={() => router.push('/admin-cases' as any)}
+          accessibilityRole="button"
+        >
+          <Text style={homeStyles.buttonText}>Incident Cases</Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
-const adminStyles = StyleSheet.create({
-  container: {
+const styles = StyleSheet.create({
+  safeArea: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#F6F8F7',
   },
-  content: {
-    padding: 18,
-    paddingTop: 24,
-    paddingBottom: 40,
+  scrollContent: {
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingTop: 10,
+    paddingBottom: 30,
   },
   headerCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  topActionRow: {
+    width: '100%',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    flexWrap: 'wrap',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
     gap: 8,
-    marginBottom: 12,
   },
-  btnGroup: {
+  greetingText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#172A3A',
+    fontWeight: 'bold',
+  },
+  headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-  },
-  securityBadge: {
-    backgroundColor: '#1E3A8A',
-    borderColor: '#3B82F6',
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  securityBadgeText: {
-    color: '#93C5FD',
-    fontSize: 10,
-    fontWeight: 'bold',
-    letterSpacing: 0.5,
+    gap: 8,
   },
   switchBtn: {
-    backgroundColor: '#334155',
+    backgroundColor: '#E7ECE9',
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 8,
     borderRadius: 8,
   },
   switchBtnText: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '600',
+    color: '#172A3A',
+    fontSize: 12,
+    fontWeight: '700',
   },
-  logoutBtn: {
-    backgroundColor: '#DC2626',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  signOutBtn: {
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 8,
   },
-  logoutBtnText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: 'bold',
-  },
-  officerTitle: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#F8FAFC',
-    marginBottom: 2,
-  },
-  officerSub: {
+  signOutText: {
+    color: '#DC2626',
     fontSize: 12,
-    color: '#94A3B8',
-  },
-  queueHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  queueTitle: {
-    fontSize: 16,
     fontWeight: 'bold',
-    color: '#F8FAFC',
-  },
-  refreshBtn: {
-    backgroundColor: '#1E293B',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  refreshBtnText: {
-    color: '#38BDF8',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  emptyCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
-    padding: 32,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  emptyIcon: {
-    fontSize: 36,
-    marginBottom: 10,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#F8FAFC',
-    marginBottom: 4,
-  },
-  emptySub: {
-    fontSize: 12,
-    color: '#64748B',
-    textAlign: 'center',
-    lineHeight: 16,
-  },
-  incidentCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 14,
-    borderLeftWidth: 5,
-    borderLeftColor: '#EF4444',
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  incidentCardAck: {
-    borderLeftColor: '#10B981',
-  },
-  cardTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 10,
-  },
-  incidentIdText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#F8FAFC',
-  },
-  studentText: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginTop: 2,
-  },
-  statusPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  statusPillAlert: {
-    backgroundColor: '#7F1D1D',
-  },
-  statusPillAck: {
-    backgroundColor: '#064E3B',
-  },
-  statusPillText: {
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
-  statusPillTextAlert: {
-    color: '#FCA5A5',
-  },
-  statusPillTextAck: {
-    color: '#6EE7B7',
-  },
-  detailsBox: {
-    backgroundColor: '#0F172A',
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 12,
-  },
-  detailLine: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginBottom: 3,
-  },
-  bold: {
-    fontWeight: 'bold',
-    color: '#F1F5F9',
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  mapBtn: {
-    flex: 1,
-    backgroundColor: '#334155',
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  mapBtnText: {
-    color: '#E2E8F0',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  ackBtn: {
-    flex: 2,
-    backgroundColor: '#DC2626',
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ackBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: 'bold',
-  },
-  footerNote: {
-    color: '#475569',
-    fontSize: 11,
-    textAlign: 'center',
-    marginTop: 20,
-    lineHeight: 16,
   },
 });
