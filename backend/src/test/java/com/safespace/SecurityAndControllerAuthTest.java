@@ -1,3 +1,4 @@
+
 package com.safespace;
 
 import com.safespace.auth.model.UserRole;
@@ -47,114 +48,156 @@ class SecurityAndControllerAuthTest {
     @Test
     void healthEndpoint_isPublic() throws Exception {
         mockMvc.perform(get("/api/v1/sos/health"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.service").value("SafeSpace Emergency SOS Subsystem"));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.service")
+                .value("SafeSpace Emergency SOS Subsystem"));
     }
 
     @Test
     void protectedEndpoints_withoutJwt_return401() throws Exception {
         mockMvc.perform(post("/api/v1/sos/activate")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.status").value(401));
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.status").value(401));
 
         mockMvc.perform(get("/api/v1/contacts"))
-                .andExpect(status().isUnauthorized());
+            .andExpect(status().isUnauthorized());
     }
 
     @Test
     void protectedEndpoint_withTamperedJwt_return401() throws Exception {
-        String validToken = jwtService.generateToken("USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT);
-        String tampered = validToken.substring(0, validToken.length() - 4) + "XXXX";
+        String validToken = jwtService.generateToken(
+            "USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT
+        );
+
+        String tampered =
+            validToken.substring(0, validToken.length() - 4) + "XXXX";
 
         mockMvc.perform(get("/api/v1/contacts")
-                        .header("Authorization", "Bearer " + tampered))
-                .andExpect(status().isUnauthorized());
+                .header("Authorization", "Bearer " + tampered))
+            .andExpect(status().isUnauthorized());
     }
 
     @Test
     void adminEndpoints_withStudentJwt_return403() throws Exception {
-        String studentToken = jwtService.generateToken("USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT);
+        String studentToken = jwtService.generateToken(
+            "USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT
+        );
 
         mockMvc.perform(get("/api/v1/sos/active")
-                        .header("Authorization", "Bearer " + studentToken))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.status").value(403));
+                .header("Authorization", "Bearer " + studentToken))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.status").value(403));
 
         mockMvc.perform(post("/api/v1/sos/SOS-123/acknowledge")
-                        .header("Authorization", "Bearer " + studentToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isForbidden());
+                .header("Authorization", "Bearer " + studentToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isForbidden());
     }
 
     @Test
     void adminEndpoint_withAdminJwt_returns200() throws Exception {
-        String adminToken = jwtService.generateToken("ADMIN-01", "admin@usm.my", "Admin", UserRole.ROLE_ADMIN);
-        SOSIncident inc = new SOSIncident("SOS-123", "USR-A", null, 5.35, 100.30, 5.0, Instant.now());
-        when(sosIncidentService.getActiveIncidents(any(AuthenticatedUser.class))).thenReturn(List.of(inc));
+        String adminToken = jwtService.generateToken(
+            "ADMIN-01", "admin@usm.my", "Admin", UserRole.ROLE_ADMIN
+        );
+
+        SOSIncident inc = new SOSIncident(
+            "SOS-123", "USR-A", null, 5.35, 100.30, 5.0, Instant.now()
+        );
+
+        when(sosIncidentService.getActiveIncidents(
+            any(AuthenticatedUser.class)
+        )).thenReturn(List.of(inc));
 
         mockMvc.perform(get("/api/v1/sos/active")
-                        .header("Authorization", "Bearer " + adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].incidentId").value("SOS-123"));
+                .header("Authorization", "Bearer " + adminToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].incidentId").value("SOS-123"));
     }
 
     @Test
     void crossUserContactAccess_returns403() throws Exception {
-        String userAToken = jwtService.generateToken("USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT);
+        String userAToken = jwtService.generateToken(
+            "USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT
+        );
 
         mockMvc.perform(get("/api/v1/contacts/USR-OTHER")
-                        .header("Authorization", "Bearer " + userAToken))
-                .andExpect(status().isForbidden());
+                .header("Authorization", "Bearer " + userAToken))
+            .andExpect(status().isForbidden());
     }
 
     @Test
-    void contactsResponse_neverExposesRawFcmToken() throws Exception {
-        String userAToken = jwtService.generateToken("USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT);
-        TrustedContactResponse contact = new TrustedContactResponse(
-            "CTC-111", "USR-A", "Roommate", "0123456789", "Roommate", true, true, Instant.now()
+    void contactsResponse_exposesInvitationStatusButNeverFcmToken()
+            throws Exception {
+
+        String userAToken = jwtService.generateToken(
+            "USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT
         );
-        when(trustedContactService.getContactResponsesForStudent("USR-A")).thenReturn(List.of(contact));
+
+        TrustedContactResponse contact = new TrustedContactResponse(
+            "CTC-111",
+            "USR-A",
+            "Roommate",
+            "0123456789",
+            "Roommate",
+            true,
+            "PENDING",
+            Instant.now()
+        );
+
+        when(trustedContactService.getContactResponsesForStudent("USR-A"))
+            .thenReturn(List.of(contact));
 
         mockMvc.perform(get("/api/v1/contacts")
-                        .header("Authorization", "Bearer " + userAToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].fcmTokenRegistered").value(true))
-                .andExpect(content().string(not(containsString("\"fcmToken\""))));
+                .header("Authorization", "Bearer " + userAToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].invitationStatus").value("PENDING"))
+            .andExpect(content().string(not(containsString("\"fcmToken\""))))
+            .andExpect(content().string(
+                not(containsString("fcmTokenRegistered"))
+            ));
     }
 
     @Test
     void getMissingIncident_returns404() throws Exception {
-        String userAToken = jwtService.generateToken("USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT);
-        when(sosIncidentService.getIncident(eq("SOS-MISSING"), any(AuthenticatedUser.class)))
-                .thenReturn(Optional.empty());
+        String userAToken = jwtService.generateToken(
+            "USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT
+        );
+
+        when(sosIncidentService.getIncident(
+            eq("SOS-MISSING"), any(AuthenticatedUser.class)
+        )).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/api/v1/sos/SOS-MISSING")
-                        .header("Authorization", "Bearer " + userAToken))
-                .andExpect(status().isNotFound());
+                .header("Authorization", "Bearer " + userAToken))
+            .andExpect(status().isNotFound());
     }
 
     @Test
     void addContact_withoutConsent_returns400() throws Exception {
-        String userAToken = jwtService.generateToken("USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT);
+        String userAToken = jwtService.generateToken(
+            "USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT
+        );
 
         mockMvc.perform(post("/api/v1/contacts")
-                        .header("Authorization", "Bearer " + userAToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Ali\",\"phoneNumber\":\"0123456789\",\"consentGranted\":false}"))
-                .andExpect(status().isBadRequest());
+                .header("Authorization", "Bearer " + userAToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Ali\",\"phoneNumber\":\"0123456789\",\"consentGranted\":false}"))
+            .andExpect(status().isBadRequest());
     }
 
     @Test
     void updateLocation_missingCoords_returns400() throws Exception {
-        String userAToken = jwtService.generateToken("USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT);
+        String userAToken = jwtService.generateToken(
+            "USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT
+        );
 
         mockMvc.perform(patch("/api/v1/sos/SOS-123/location")
-                        .header("Authorization", "Bearer " + userAToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isBadRequest());
+                .header("Authorization", "Bearer " + userAToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isBadRequest());
     }
 }

@@ -1,40 +1,110 @@
+
 package com.safespace.sos.dto;
 
 import java.time.Instant;
 
-/**
- * Safe response DTO for TrustedContact that hides raw device FCM push tokens.
- */
 public class TrustedContactResponse {
+
     private String contactId;
     private String studentId;
     private String name;
     private String phoneNumber;
     private String relationship;
     private boolean consentGranted;
-    private boolean fcmTokenRegistered;
+    private String invitationStatus;
+    private String invitationCode;
+    private Instant invitationExpiresAt;
     private Instant createdAt;
 
-    public TrustedContactResponse() {}
+    public TrustedContactResponse() {
+    }
 
-    public TrustedContactResponse(String contactId, String studentId, String name, String phoneNumber,
-                                  String relationship, boolean consentGranted, boolean fcmTokenRegistered, Instant createdAt) {
+    // Constructor for normal contact responses.
+    public TrustedContactResponse(
+            String contactId,
+            String studentId,
+            String name,
+            String phoneNumber,
+            String relationship,
+            boolean consentGranted,
+            String invitationStatus,
+            Instant createdAt) {
+
         this.contactId = contactId;
         this.studentId = studentId;
         this.name = name;
         this.phoneNumber = phoneNumber;
         this.relationship = relationship;
         this.consentGranted = consentGranted;
-        this.fcmTokenRegistered = fcmTokenRegistered;
+        this.invitationStatus = invitationStatus;
         this.createdAt = createdAt;
     }
 
-    public String getContactId() { return contactId; }
-    public String getStudentId() { return studentId; }
-    public String getName() { return name; }
-    public String getPhoneNumber() { return phoneNumber; }
-    public String getRelationship() { return relationship; }
-    public boolean isConsentGranted() { return consentGranted; }
-    public boolean isFcmTokenRegistered() { return fcmTokenRegistered; }
-    public Instant getCreatedAt() { return createdAt; }
+    // Constructor for the one-time invitation response.
+    public TrustedContactResponse(
+            String contactId,
+            String studentId,
+            String name,
+            String phoneNumber,
+            String relationship,
+            boolean consentGranted,
+            String invitationStatus,
+            Instant createdAt,
+            String invitationCode,
+            Instant invitationExpiresAt) {
+
+        this(
+                contactId,
+                studentId,
+                name,
+                phoneNumber,
+                relationship,
+                consentGranted,
+                invitationStatus,
+                createdAt
+        );
+
+        this.invitationCode = invitationCode;
+        this.invitationExpiresAt = invitationExpiresAt;
+    }
+
+    public String getContactId() {
+        return contactId;
+    }
+
+    public String getStudentId() {
+        return studentId;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getPhoneNumber() {
+        return phoneNumber;
+    }
+
+    public String getRelationship() {
+        return relationship;
+    }
+
+    public boolean isConsentGranted() {
+        return consentGranted;
+    }
+
+    public String getInvitationStatus() {
+        return invitationStatus;
+    }
+
+    public String getInvitationCode() {
+        return invitationCode;
+    }
+
+    public Instant getInvitationExpiresAt() {
+        return invitationExpiresAt;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
 }

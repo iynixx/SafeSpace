@@ -1,9 +1,8 @@
+
 package com.safespace;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.api.core.ApiFuture;
 import com.google.api.core.ApiFutures;
-import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.*;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.safespace.auth.dto.LoginRequest;
@@ -33,8 +32,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class SOSLifecycleAndOwnershipTest {
@@ -51,15 +49,32 @@ class SOSLifecycleAndOwnershipTest {
     void setup() {
         firebaseConfig = mock(FirebaseConfig.class);
         firestore = mock(Firestore.class);
+
         when(firebaseConfig.requireFirestore()).thenReturn(firestore);
 
         contactService = mock(TrustedContactService.class);
         notificationGateway = mock(FcmNotificationGateway.class);
-        sosIncidentService = new SOSIncidentService(firebaseConfig, contactService, notificationGateway);
+
+        sosIncidentService = new SOSIncidentService(
+            firebaseConfig,
+            contactService,
+            notificationGateway
+        );
 
         jwtService = new JwtService(new ObjectMapper());
-        ReflectionTestUtils.setField(jwtService, "configuredSecret", "SafeSpace-Test-Secret-Key-At-Least-32-Bytes-Long!");
-        ReflectionTestUtils.setField(jwtService, "expirationMs", 3600000L);
+
+        ReflectionTestUtils.setField(
+            jwtService,
+            "configuredSecret",
+            "SafeSpace-Test-Secret-Key-At-Least-32-Bytes-Long!"
+        );
+
+        ReflectionTestUtils.setField(
+            jwtService,
+            "expirationMs",
+            3600000L
+        );
+
         jwtService.init();
 
         passwordEncoder = new BCryptPasswordEncoder();
@@ -67,223 +82,604 @@ class SOSLifecycleAndOwnershipTest {
 
     @Test
     void jwtService_generatesAndVerifiesRealSignedToken() {
-        String token = jwtService.generateToken("USR-100", "u100@usm.my", "User", UserRole.ROLE_STUDENT);
+        String token = jwtService.generateToken(
+            "USR-100",
+            "u100@usm.my",
+            "User",
+            UserRole.ROLE_STUDENT
+        );
+
         assertEquals(3, token.split("\\.").length);
 
-        Optional<AuthenticatedUser> parsed = jwtService.validateAndParse(token);
+        Optional<AuthenticatedUser> parsed =
+            jwtService.validateAndParse(token);
+
         assertTrue(parsed.isPresent());
         assertEquals("USR-100", parsed.get().getUserId());
-        assertEquals(UserRole.ROLE_STUDENT, parsed.get().getRole());
+        assertEquals(
+            UserRole.ROLE_STUDENT,
+            parsed.get().getRole()
+        );
     }
 
     @Test
-    void authService_rejectsPlaintextStoredPasswords_allowsBcryptOnly() throws Exception {
-        AuthService authService = new AuthService(firebaseConfig, passwordEncoder, jwtService);
+    void authService_rejectsPlaintextStoredPasswords_allowsBcryptOnly()
+            throws Exception {
 
-        CollectionReference usersCol = mock(CollectionReference.class);
+        AuthService authService = new AuthService(
+            firebaseConfig,
+            passwordEncoder,
+            jwtService
+        );
+
+        CollectionReference usersCol =
+            mock(CollectionReference.class);
+
         Query emailQuery = mock(Query.class);
         Query limitedQuery = mock(Query.class);
-        QuerySnapshot querySnapshot = mock(QuerySnapshot.class);
-        QueryDocumentSnapshot doc = mock(QueryDocumentSnapshot.class);
 
-        when(firestore.collection("users")).thenReturn(usersCol);
-        when(usersCol.whereEqualTo("email", "plain@usm.my")).thenReturn(emailQuery);
-        when(emailQuery.limit(1)).thenReturn(limitedQuery);
-        when(limitedQuery.get()).thenReturn(ApiFutures.immediateFuture(querySnapshot));
+        QuerySnapshot querySnapshot =
+            mock(QuerySnapshot.class);
+
+        QueryDocumentSnapshot doc =
+            mock(QueryDocumentSnapshot.class);
+
+        when(firestore.collection("users"))
+            .thenReturn(usersCol);
+
+        when(usersCol.whereEqualTo("email", "plain@usm.my"))
+            .thenReturn(emailQuery);
+
+        when(emailQuery.limit(1))
+            .thenReturn(limitedQuery);
+
+        when(limitedQuery.get())
+            .thenReturn(ApiFutures.immediateFuture(querySnapshot));
+
         when(querySnapshot.isEmpty()).thenReturn(false);
-        when(querySnapshot.getDocuments()).thenReturn(List.of(doc));
+        when(querySnapshot.getDocuments())
+            .thenReturn(List.of(doc));
 
         when(doc.getString("userId")).thenReturn("USR-PLAIN");
         when(doc.getString("email")).thenReturn("plain@usm.my");
-        when(doc.getString("passwordHash")).thenReturn("plaintext123"); // Not BCrypt!
-        when(doc.getString("role")).thenReturn("ROLE_STUDENT");
+        when(doc.getString("passwordHash"))
+            .thenReturn("plaintext123");
+        when(doc.getString("role"))
+            .thenReturn("ROLE_STUDENT");
 
         LoginRequest badLogin = new LoginRequest();
         badLogin.setEmail("plain@usm.my");
         badLogin.setPassword("plaintext123");
+
         assertTrue(authService.login(badLogin).isEmpty());
 
-        // Now test valid BCrypt hash
-        when(doc.getString("passwordHash")).thenReturn(passwordEncoder.encode("secret123"));
+        when(doc.getString("passwordHash"))
+            .thenReturn(passwordEncoder.encode("secret123"));
+
         LoginRequest goodLogin = new LoginRequest();
         goodLogin.setEmail("plain@usm.my");
         goodLogin.setPassword("secret123");
+
         var authRes = authService.login(goodLogin);
+
         assertTrue(authRes.isPresent());
-        assertTrue(jwtService.validateAndParse(authRes.get().getToken()).isPresent());
+
+        assertTrue(
+            jwtService.validateAndParse(
+                authRes.get().getToken()
+            ).isPresent()
+        );
     }
 
     @Test
-    void trustedContactService_rejectsSampleTokenAndCrossUserOperations() throws Exception {
-        TrustedContactService realContactService = new TrustedContactService(firebaseConfig);
+    void trustedContactService_rejectsInvalidPhoneAndCrossUserOperations()
+            throws Exception {
+
+        TrustedContactService realContactService =
+            new TrustedContactService(firebaseConfig);
+
         AddContactRequest badReq = new AddContactRequest();
         badReq.setName("Ali");
-        badReq.setPhoneNumber("0123456789");
+        badReq.setPhoneNumber("123");
         badReq.setConsentGranted(true);
-        badReq.setFcmToken("sample-token-12345");
 
-        assertThrows(IllegalArgumentException.class, () -> realContactService.addContact("USR-1", badReq));
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> realContactService.addContact("USR-1", badReq)
+        );
 
-        badReq.setFcmToken(null);
-        badReq.setStudentId("USR-OTHER");
-        assertThrows(AccessDeniedException.class, () -> realContactService.addContact("USR-1", badReq));
+        AddContactRequest crossUserReq = new AddContactRequest();
+        crossUserReq.setStudentId("USR-OTHER");
+        crossUserReq.setName("Ali");
+        crossUserReq.setPhoneNumber("0123456789");
+        crossUserReq.setConsentGranted(true);
 
-        // Cross-user delete -> 403
-        CollectionReference col = mock(CollectionReference.class);
-        DocumentReference docRef = mock(DocumentReference.class);
-        DocumentSnapshot snap = mock(DocumentSnapshot.class);
-        when(firestore.collection("trusted_contacts")).thenReturn(col);
-        when(col.document("CTC-99")).thenReturn(docRef);
-        when(docRef.get()).thenReturn(ApiFutures.immediateFuture(snap));
+        assertThrows(
+            AccessDeniedException.class,
+            () -> realContactService.addContact(
+                "USR-1",
+                crossUserReq
+            )
+        );
+
+        // Cross-user delete must be rejected.
+        CollectionReference col =
+            mock(CollectionReference.class);
+
+        DocumentReference docRef =
+            mock(DocumentReference.class);
+
+        DocumentSnapshot snap =
+            mock(DocumentSnapshot.class);
+
+        when(firestore.collection("trusted_contacts"))
+            .thenReturn(col);
+
+        when(col.document("CTC-99"))
+            .thenReturn(docRef);
+
+        when(docRef.get())
+            .thenReturn(ApiFutures.immediateFuture(snap));
+
         when(snap.exists()).thenReturn(true);
-        when(snap.getString("studentId")).thenReturn("USR-OWNER");
 
-        assertThrows(AccessDeniedException.class, () -> realContactService.deleteContact("CTC-99", "USR-ATTACKER"));
+        when(snap.getString("studentId"))
+            .thenReturn("USR-OWNER");
+
+        assertThrows(
+            AccessDeniedException.class,
+            () -> realContactService.deleteContact(
+                "CTC-99",
+                "USR-ATTACKER"
+            )
+        );
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void activateSOS_doesNotMarkDispatchedWhenNoFcmTokenRegistered() throws Exception {
+    void activateSOS_doesNotDispatchWhenRecipientHasNoFcmToken()
+            throws Exception {
+
         mockActivationTransactionSuccess();
 
-        TrustedContact contactWithoutToken = new TrustedContact(
-            "CTC-1", "USR-1", "Mom", "0123456789", "Family", true, null
-        );
-        when(contactService.getContactsForStudent("USR-1")).thenReturn(List.of(contactWithoutToken));
+        TrustedContact contactWithoutToken =
+            createAcceptedContact(
+                "CTC-1",
+                "USR-RECIPIENT-1"
+            );
 
-        AuthenticatedUser student = new AuthenticatedUser("USR-1", "u1@usm.my", "User", UserRole.ROLE_STUDENT);
+        mockRecipientFcmToken(
+            "USR-RECIPIENT-1",
+            null
+        );
+
+        when(contactService.getContactsForStudent("USR-1"))
+            .thenReturn(List.of(contactWithoutToken));
+
+        AuthenticatedUser student = new AuthenticatedUser(
+            "USR-1",
+            "u1@usm.my",
+            "User",
+            UserRole.ROLE_STUDENT
+        );
+
         SOSActivateRequest req = new SOSActivateRequest();
         req.setMode(EmergencyMode.HIDE_AND_RESCUE);
 
-        SOSResponse res = sosIncidentService.activateSOS(student, req);
+        SOSResponse res =
+            sosIncidentService.activateSOS(student, req);
 
-        assertEquals(SOSIncidentStatus.INITIATING, res.getStatus());
+        assertEquals(
+            SOSIncidentStatus.INITIATING,
+            res.getStatus()
+        );
+
         assertEquals(0, res.getFcmAcceptedCount());
-        assertEquals("NO_FCM_ACCEPTED", res.getDeliveryGuarantee());
+
+        assertEquals(
+            "NO_FCM_ACCEPTED",
+            res.getDeliveryGuarantee()
+        );
+
         verifyNoInteractions(notificationGateway);
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void activateSOS_marksDispatchedWhenFcmGatewayAccepts() throws Exception {
+    void activateSOS_marksDispatchedWhenFcmGatewayAccepts()
+            throws Exception {
+
         mockActivationTransactionSuccess();
 
-        String realLookingToken = "dRealDeviceToken_1234567890_abcdef";
-        TrustedContact validContact = new TrustedContact(
-            "CTC-2", "USR-1", "Friend", "0198765432", "Friend", true, realLookingToken
+        String recipientToken =
+            "dRealDeviceToken_1234567890_abcdef";
+
+        TrustedContact validContact =
+            createAcceptedContact(
+                "CTC-2",
+                "USR-RECIPIENT-2"
+            );
+
+        mockRecipientFcmToken(
+            "USR-RECIPIENT-2",
+            recipientToken
         );
-        when(contactService.getContactsForStudent("USR-1")).thenReturn(List.of(validContact));
-        when(notificationGateway.sendEmergencyAlert(any(SOSIncident.class), eq(validContact)))
-                .thenReturn("projects/safespace/messages/msg-1");
 
-        AuthenticatedUser student = new AuthenticatedUser("USR-1", "u1@usm.my", "User", UserRole.ROLE_STUDENT);
-        SOSResponse res = sosIncidentService.activateSOS(student, new SOSActivateRequest());
+        when(contactService.getContactsForStudent("USR-1"))
+            .thenReturn(List.of(validContact));
 
-        assertEquals(SOSIncidentStatus.DISPATCHED, res.getStatus());
+        when(notificationGateway.sendEmergencyAlert(
+            any(SOSIncident.class),
+            eq(validContact),
+            eq(recipientToken)
+        )).thenReturn("projects/safespace/messages/msg-1");
+
+        AuthenticatedUser student = new AuthenticatedUser(
+            "USR-1",
+            "u1@usm.my",
+            "User",
+            UserRole.ROLE_STUDENT
+        );
+
+        SOSResponse res = sosIncidentService.activateSOS(
+            student,
+            new SOSActivateRequest()
+        );
+
+        assertEquals(
+            SOSIncidentStatus.DISPATCHED,
+            res.getStatus()
+        );
+
         assertEquals(1, res.getFcmAcceptedCount());
         assertEquals(0, res.getFcmFailedCount());
-        assertEquals("FCM_GATEWAY_ACCEPTED_ONLY", res.getDeliveryGuarantee());
+
+        assertEquals(
+            "FCM_GATEWAY_ACCEPTED_ONLY",
+            res.getDeliveryGuarantee()
+        );
+
+        verify(notificationGateway).sendEmergencyAlert(
+            any(SOSIncident.class),
+            eq(validContact),
+            eq(recipientToken)
+        );
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void activateSOS_marksDispatchAttemptedWhenFcmFails_andIncidentRemainsSaved() throws Exception {
+    void activateSOS_marksDispatchAttemptedWhenFcmFails_andIncidentRemainsSaved()
+            throws Exception {
+
         mockActivationTransactionSuccess();
 
-        String realLookingToken = "dRealDeviceToken_1234567890_abcdef";
-        TrustedContact validContact = new TrustedContact(
-            "CTC-3", "USR-1", "Friend", "0198765432", "Friend", true, realLookingToken
+        String recipientToken =
+            "dRealDeviceToken_1234567890_abcdef";
+
+        TrustedContact validContact =
+            createAcceptedContact(
+                "CTC-3",
+                "USR-RECIPIENT-3"
+            );
+
+        mockRecipientFcmToken(
+            "USR-RECIPIENT-3",
+            recipientToken
         );
-        when(contactService.getContactsForStudent("USR-1")).thenReturn(List.of(validContact));
-        FirebaseMessagingException fcmEx = mock(FirebaseMessagingException.class);
-        when(fcmEx.getMessage()).thenReturn("Requested entity was not found");
-        when(notificationGateway.sendEmergencyAlert(any(SOSIncident.class), eq(validContact)))
-                .thenThrow(fcmEx);
 
-        AuthenticatedUser student = new AuthenticatedUser("USR-1", "u1@usm.my", "User", UserRole.ROLE_STUDENT);
-        SOSResponse res = sosIncidentService.activateSOS(student, new SOSActivateRequest());
+        when(contactService.getContactsForStudent("USR-1"))
+            .thenReturn(List.of(validContact));
 
-        assertEquals(SOSIncidentStatus.DISPATCH_ATTEMPTED, res.getStatus());
+        FirebaseMessagingException fcmEx =
+            mock(FirebaseMessagingException.class);
+
+        when(fcmEx.getMessage())
+            .thenReturn("Requested entity was not found");
+
+        when(notificationGateway.sendEmergencyAlert(
+            any(SOSIncident.class),
+            eq(validContact),
+            eq(recipientToken)
+        )).thenThrow(fcmEx);
+
+        AuthenticatedUser student = new AuthenticatedUser(
+            "USR-1",
+            "u1@usm.my",
+            "User",
+            UserRole.ROLE_STUDENT
+        );
+
+        SOSResponse res = sosIncidentService.activateSOS(
+            student,
+            new SOSActivateRequest()
+        );
+
+        assertEquals(
+            SOSIncidentStatus.DISPATCH_ATTEMPTED,
+            res.getStatus()
+        );
+
         assertEquals(0, res.getFcmAcceptedCount());
         assertEquals(1, res.getFcmFailedCount());
-        assertEquals("FCM_SEND_FAILED", res.getDeliveryGuarantee());
+
+        assertEquals(
+            "FCM_SEND_FAILED",
+            res.getDeliveryGuarantee()
+        );
+
+        verify(notificationGateway).sendEmergencyAlert(
+            any(SOSIncident.class),
+            eq(validContact),
+            eq(recipientToken)
+        );
     }
 
     @Test
-    void incidentOwnershipAndTerminalTransitions_areEnforced() throws Exception {
-        CollectionReference col = mock(CollectionReference.class);
-        DocumentReference docRef = mock(DocumentReference.class);
-        DocumentSnapshot snap = mock(DocumentSnapshot.class);
+    void incidentOwnershipAndTerminalTransitions_areEnforced()
+            throws Exception {
 
-        when(firestore.collection("sos_incidents")).thenReturn(col);
-        when(col.document("SOS-1")).thenReturn(docRef);
-        when(docRef.get()).thenReturn(ApiFutures.immediateFuture(snap));
+        CollectionReference col =
+            mock(CollectionReference.class);
+
+        DocumentReference docRef =
+            mock(DocumentReference.class);
+
+        DocumentSnapshot snap =
+            mock(DocumentSnapshot.class);
+
+        when(firestore.collection("sos_incidents"))
+            .thenReturn(col);
+
+        when(col.document("SOS-1"))
+            .thenReturn(docRef);
+
+        when(docRef.get())
+            .thenReturn(ApiFutures.immediateFuture(snap));
+
         when(snap.exists()).thenReturn(true);
-        when(snap.getString("incidentId")).thenReturn("SOS-1");
-        when(snap.getString("studentId")).thenReturn("USR-OWNER");
-        when(snap.getString("status")).thenReturn("RESOLVED");
-        when(snap.getString("mode")).thenReturn("NONE");
 
-        AuthenticatedUser attacker = new AuthenticatedUser("USR-OTHER", "o@usm.my", "Other", UserRole.ROLE_STUDENT);
-        AuthenticatedUser owner = new AuthenticatedUser("USR-OWNER", "owner@usm.my", "Owner", UserRole.ROLE_STUDENT);
-        AuthenticatedUser admin = new AuthenticatedUser("ADMIN-1", "a@usm.my", "Admin", UserRole.ROLE_ADMIN);
+        when(snap.getString("incidentId"))
+            .thenReturn("SOS-1");
 
-        SOSLocationUpdateRequest locReq = new SOSLocationUpdateRequest();
+        when(snap.getString("studentId"))
+            .thenReturn("USR-OWNER");
+
+        when(snap.getString("status"))
+            .thenReturn("RESOLVED");
+
+        when(snap.getString("mode"))
+            .thenReturn("NONE");
+
+        AuthenticatedUser attacker = new AuthenticatedUser(
+            "USR-OTHER",
+            "o@usm.my",
+            "Other",
+            UserRole.ROLE_STUDENT
+        );
+
+        AuthenticatedUser owner = new AuthenticatedUser(
+            "USR-OWNER",
+            "owner@usm.my",
+            "Owner",
+            UserRole.ROLE_STUDENT
+        );
+
+        AuthenticatedUser admin = new AuthenticatedUser(
+            "ADMIN-1",
+            "a@usm.my",
+            "Admin",
+            UserRole.ROLE_ADMIN
+        );
+
+        SOSLocationUpdateRequest locReq =
+            new SOSLocationUpdateRequest();
+
         locReq.setLatitude(5.35);
         locReq.setLongitude(100.30);
 
-        // Cross-user access -> AccessDeniedException (403)
-        assertThrows(AccessDeniedException.class, () -> sosIncidentService.updateLocation("SOS-1", attacker, locReq));
-        assertThrows(AccessDeniedException.class, () -> sosIncidentService.getIncident("SOS-1", attacker));
+        assertThrows(
+            AccessDeniedException.class,
+            () -> sosIncidentService.updateLocation(
+                "SOS-1",
+                attacker,
+                locReq
+            )
+        );
 
-        // Terminal state RESOLVED -> IllegalStateException (409)
-        assertThrows(IllegalStateException.class, () -> sosIncidentService.updateLocation("SOS-1", owner, locReq));
-        assertThrows(IllegalStateException.class, () -> sosIncidentService.acknowledgeSOS("SOS-1", admin, "Notes"));
+        assertThrows(
+            AccessDeniedException.class,
+            () -> sosIncidentService.getIncident(
+                "SOS-1",
+                attacker
+            )
+        );
+
+        assertThrows(
+            IllegalStateException.class,
+            () -> sosIncidentService.updateLocation(
+                "SOS-1",
+                owner,
+                locReq
+            )
+        );
+
+        assertThrows(
+            IllegalStateException.class,
+            () -> sosIncidentService.acknowledgeSOS(
+                "SOS-1",
+                admin,
+                "Notes"
+            )
+        );
     }
 
     @Test
-    void acknowledgeSOS_derivesOfficerFromAuthenticatedAdmin() throws Exception {
-        CollectionReference col = mock(CollectionReference.class);
-        DocumentReference docRef = mock(DocumentReference.class);
-        DocumentSnapshot snap = mock(DocumentSnapshot.class);
+    void acknowledgeSOS_derivesOfficerFromAuthenticatedAdmin()
+            throws Exception {
 
-        when(firestore.collection("sos_incidents")).thenReturn(col);
-        when(col.document("SOS-2")).thenReturn(docRef);
-        when(docRef.get()).thenReturn(ApiFutures.immediateFuture(snap));
-        when(docRef.update(anyMap())).thenReturn(ApiFutures.immediateFuture(mock(WriteResult.class)));
+        CollectionReference col =
+            mock(CollectionReference.class);
+
+        DocumentReference docRef =
+            mock(DocumentReference.class);
+
+        DocumentSnapshot snap =
+            mock(DocumentSnapshot.class);
+
+        when(firestore.collection("sos_incidents"))
+            .thenReturn(col);
+
+        when(col.document("SOS-2"))
+            .thenReturn(docRef);
+
+        when(docRef.get())
+            .thenReturn(ApiFutures.immediateFuture(snap));
+
+        when(docRef.update(anyMap()))
+            .thenReturn(
+                ApiFutures.immediateFuture(mock(WriteResult.class))
+            );
+
         when(snap.exists()).thenReturn(true);
-        when(snap.getString("incidentId")).thenReturn("SOS-2");
-        when(snap.getString("studentId")).thenReturn("USR-OWNER");
-        when(snap.getString("status")).thenReturn("DISPATCHED");
-        when(snap.getString("mode")).thenReturn("NONE");
 
-        AuthenticatedUser admin = new AuthenticatedUser("ADMIN-99", "admin@usm.my", "Duty Admin", UserRole.ROLE_ADMIN);
-        SOSResponse res = sosIncidentService.acknowledgeSOS("SOS-2", admin, "Checked console");
+        when(snap.getString("incidentId"))
+            .thenReturn("SOS-2");
 
-        assertEquals(SOSIncidentStatus.ACKNOWLEDGED, res.getStatus());
-        assertEquals("Duty Admin (ADMIN-99)", res.getAcknowledgedBy());
+        when(snap.getString("studentId"))
+            .thenReturn("USR-OWNER");
+
+        when(snap.getString("status"))
+            .thenReturn("DISPATCHED");
+
+        when(snap.getString("mode"))
+            .thenReturn("NONE");
+
+        AuthenticatedUser admin = new AuthenticatedUser(
+            "ADMIN-99",
+            "admin@usm.my",
+            "Duty Admin",
+            UserRole.ROLE_ADMIN
+        );
+
+        SOSResponse res = sosIncidentService.acknowledgeSOS(
+            "SOS-2",
+            admin,
+            "Checked console"
+        );
+
+        assertEquals(
+            SOSIncidentStatus.ACKNOWLEDGED,
+            res.getStatus()
+        );
+
+        assertEquals(
+            "Duty Admin (ADMIN-99)",
+            res.getAcknowledgedBy()
+        );
+    }
+
+    private TrustedContact createAcceptedContact(
+            String contactId,
+            String recipientUserId) {
+
+        TrustedContact contact = new TrustedContact(
+            contactId,
+            "USR-1",
+            "Friend",
+            "0198765432",
+            "Friend",
+            true
+        );
+
+        contact.setRecipientUserId(recipientUserId);
+        contact.setInvitationStatus("ACCEPTED");
+
+        return contact;
+    }
+
+    private void mockRecipientFcmToken(
+            String recipientUserId,
+            String fcmToken) throws Exception {
+
+        CollectionReference usersCol =
+            mock(CollectionReference.class);
+
+        DocumentReference userDocRef =
+            mock(DocumentReference.class);
+
+        DocumentSnapshot userDoc =
+            mock(DocumentSnapshot.class);
+
+        when(firestore.collection("users"))
+            .thenReturn(usersCol);
+
+        when(usersCol.document(recipientUserId))
+            .thenReturn(userDocRef);
+
+        when(userDocRef.get())
+            .thenReturn(ApiFutures.immediateFuture(userDoc));
+
+        // Important: the recipient account must exist.
+        when(userDoc.exists()).thenReturn(true);
+
+        when(userDoc.getString("fcmToken"))
+            .thenReturn(fcmToken);
     }
 
     @SuppressWarnings("unchecked")
-    private void mockActivationTransactionSuccess() throws Exception {
-        CollectionReference incidentsCol = mock(CollectionReference.class);
-        CollectionReference locksCol = mock(CollectionReference.class);
-        DocumentReference incidentDocRef = mock(DocumentReference.class);
-        DocumentReference lockDocRef = mock(DocumentReference.class);
-        DocumentSnapshot lockSnap = mock(DocumentSnapshot.class);
+    private void mockActivationTransactionSuccess()
+            throws Exception {
 
-        when(firestore.collection("sos_incidents")).thenReturn(incidentsCol);
-        when(firestore.collection("sos_active_locks")).thenReturn(locksCol);
-        when(incidentsCol.document(anyString())).thenReturn(incidentDocRef);
-        when(locksCol.document(anyString())).thenReturn(lockDocRef);
-        when(incidentDocRef.update(anyMap())).thenReturn(ApiFutures.immediateFuture(mock(WriteResult.class)));
+        CollectionReference incidentsCol =
+            mock(CollectionReference.class);
 
-        when(firestore.runTransaction(any(Transaction.Function.class))).thenAnswer(invocation -> {
-            Transaction.Function<?> fn = invocation.getArgument(0);
+        CollectionReference locksCol =
+            mock(CollectionReference.class);
+
+        DocumentReference incidentDocRef =
+            mock(DocumentReference.class);
+
+        DocumentReference lockDocRef =
+            mock(DocumentReference.class);
+
+        DocumentSnapshot lockSnap =
+            mock(DocumentSnapshot.class);
+
+        when(firestore.collection("sos_incidents"))
+            .thenReturn(incidentsCol);
+
+        when(firestore.collection("sos_active_locks"))
+            .thenReturn(locksCol);
+
+        when(incidentsCol.document(anyString()))
+            .thenReturn(incidentDocRef);
+
+        when(locksCol.document(anyString()))
+            .thenReturn(lockDocRef);
+
+        when(incidentDocRef.update(anyMap()))
+            .thenReturn(
+                ApiFutures.immediateFuture(mock(WriteResult.class))
+            );
+
+        when(firestore.runTransaction(
+            any(Transaction.Function.class)
+        )).thenAnswer(invocation -> {
+
+            Transaction.Function<?> fn =
+                invocation.getArgument(0);
+
             Transaction tx = mock(Transaction.class);
-            when(tx.get(lockDocRef)).thenReturn(ApiFutures.immediateFuture(lockSnap));
+
+            when(tx.get(lockDocRef))
+                .thenReturn(
+                    ApiFutures.immediateFuture(lockSnap)
+                );
+
             when(lockSnap.exists()).thenReturn(false);
+
             Object result = fn.updateCallback(tx);
+
             return ApiFutures.immediateFuture(result);
         });
     }

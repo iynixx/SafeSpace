@@ -13,6 +13,8 @@ export type SOSIncidentStatus =
 
 export type EmergencyMode = 'ESCAPE' | 'HIDE_AND_RESCUE' | 'NONE';
 
+export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'EXPIRED';
+
 export interface SOSResponse {
   incidentId: string;
   studentId: string;
@@ -45,6 +47,40 @@ export interface BackendHealthResponse {
   service: string;
   timestamp: string;
   message: string;
+}
+
+export interface TrustedContact {
+  contactId: string;
+  studentId: string;
+  recipientUserId?: string | null;
+  name: string;
+  phoneNumber: string;
+  relationship: string;
+  consentGranted: boolean;
+  invitationStatus?: InvitationStatus;
+  invitationCode?: string;
+  invitationExpiresAt?: string;
+  createdAt: string;
+}
+
+export interface AddContactPayload {
+  studentId?: string;
+  name: string;
+  phoneNumber: string;
+  relationship: string;
+  consentGranted: boolean;
+}
+
+export interface AcceptInvitationResponse {
+  contactId: string;
+  studentId: string;
+  recipientUserId?: string;
+  name: string;
+  phoneNumber: string;
+  relationship: string;
+  consentGranted: boolean;
+  invitationStatus: InvitationStatus;
+  createdAt: string;
 }
 
 function getAuthHeaders(includeJson = true): Record<string, string> {
@@ -81,7 +117,7 @@ async function parseErrorMessage(
 }
 
 /**
- * Check if the backend is reachable
+ * Check if the backend is reachable.
  */
 export async function checkSOSBackendHealth(): Promise<{
   success: boolean;
@@ -92,24 +128,26 @@ export async function checkSOSBackendHealth(): Promise<{
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 4000);
 
-    const response = await fetch(`${API_BASE_URL}/sos/health`, {
-      method: 'GET',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-    });
+    try {
+      const response = await fetch(`${API_BASE_URL}/sos/health`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+      });
 
-    clearTimeout(timeoutId);
+      if (!response.ok) {
+        return {
+          success: false,
+          error: `Backend responded with HTTP ${response.status}`,
+        };
+      }
 
-    if (!response.ok) {
-      return {
-        success: false,
-        error: `Backend responded with HTTP ${response.status}`,
-      };
+      const data: BackendHealthResponse = await response.json();
+
+      return { success: true, data };
+    } finally {
+      clearTimeout(timeoutId);
     }
-
-    const data: BackendHealthResponse = await response.json();
-
-    return { success: true, data };
   } catch (err: any) {
     return {
       success: false,
@@ -123,7 +161,7 @@ export async function checkSOSBackendHealth(): Promise<{
 
 /**
  * Activate an SOS emergency session on the backend.
- * Location is optional so alert is persisted immediately without waiting for GPS lock.
+ * Location is optional so the alert can be persisted immediately.
  */
 export async function activateSOSApi(
   _studentId: string,
@@ -166,7 +204,7 @@ export async function activateSOSApi(
 }
 
 /**
- * Patch GPS coordinates to an active incident once coordinates resolve
+ * Update GPS coordinates for an active incident.
  */
 export async function updateSOSLocationApi(
   incidentId: string,
@@ -181,7 +219,7 @@ export async function updateSOSLocationApi(
     };
 
     const response = await fetch(
-      `${API_BASE_URL}/sos/${incidentId}/location`,
+      `${API_BASE_URL}/sos/${encodeURIComponent(incidentId)}/location`,
       {
         method: 'PATCH',
         headers: getAuthHeaders(true),
@@ -190,11 +228,7 @@ export async function updateSOSLocationApi(
     );
 
     if (!response.ok) {
-      const msg = await parseErrorMessage(
-        response,
-        `HTTP ${response.status}`
-      );
-
+      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
       return { success: false, error: msg };
     }
 
@@ -210,14 +244,14 @@ export async function updateSOSLocationApi(
 }
 
 /**
- * Safely terminate/resolve the SOS incident
+ * Safely terminate/resolve an SOS incident.
  */
 export async function terminateSOSApi(
   incidentId: string
 ): Promise<{ success: boolean; data?: SOSResponse; error?: string }> {
   try {
     const response = await fetch(
-      `${API_BASE_URL}/sos/${incidentId}/terminate`,
+      `${API_BASE_URL}/sos/${encodeURIComponent(incidentId)}/terminate`,
       {
         method: 'POST',
         headers: getAuthHeaders(true),
@@ -225,11 +259,7 @@ export async function terminateSOSApi(
     );
 
     if (!response.ok) {
-      const msg = await parseErrorMessage(
-        response,
-        `HTTP ${response.status}`
-      );
-
+      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
       return { success: false, error: msg };
     }
 
@@ -244,28 +274,8 @@ export async function terminateSOSApi(
   }
 }
 
-export interface TrustedContact {
-  contactId: string;
-  studentId: string;
-  name: string;
-  phoneNumber: string;
-  relationship: string;
-  consentGranted: boolean;
-  fcmTokenRegistered?: boolean;
-  createdAt: string;
-}
-
-export interface AddContactPayload {
-  studentId?: string;
-  name: string;
-  phoneNumber: string;
-  relationship: string;
-  consentGranted: boolean;
-  fcmToken?: string;
-}
-
 /**
- * Fetch authenticated user's pre-enrolled trusted contacts
+ * Fetch the authenticated student's trusted contacts.
  */
 export async function getTrustedContactsApi(
   _studentId?: string
@@ -277,11 +287,7 @@ export async function getTrustedContactsApi(
     });
 
     if (!response.ok) {
-      const msg = await parseErrorMessage(
-        response,
-        `HTTP ${response.status}`
-      );
-
+      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
       return { success: false, error: msg };
     }
 
@@ -297,7 +303,8 @@ export async function getTrustedContactsApi(
 }
 
 /**
- * Enrol a new trusted contact with explicit consent
+ * Add a trusted contact and generate an invitation.
+ * The returned invitation code should be shared securely with the contact.
  */
 export async function addTrustedContactApi(
   payload: AddContactPayload
@@ -312,11 +319,7 @@ export async function addTrustedContactApi(
     });
 
     if (!response.ok) {
-      const msg = await parseErrorMessage(
-        response,
-        `HTTP ${response.status}`
-      );
-
+      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
       return { success: false, error: msg };
     }
 
@@ -332,52 +335,66 @@ export async function addTrustedContactApi(
 }
 
 /**
- * Register a recipient device's native FCM token
- * for an existing trusted contact.
+ * Accept a trusted-contact invitation.
+ * The recipient must be logged in using their own SafeSpace account.
  */
-export async function updateTrustedContactFcmTokenApi(
-  contactId: string,
-  fcmToken: string
-): Promise<{ success: boolean; data?: TrustedContact; error?: string }> {
+export async function acceptTrustedContactInvitationApi(
+  invitationCode: string
+): Promise<{
+  success: boolean;
+  data?: AcceptInvitationResponse;
+  error?: string;
+}> {
   try {
+    const cleanCode = invitationCode.trim();
+
+    if (!cleanCode) {
+      return {
+        success: false,
+        error: 'Please enter an invitation code.',
+      };
+    }
+
     const response = await fetch(
-      `${API_BASE_URL}/contacts/${encodeURIComponent(contactId)}/fcm-token`,
+      `${API_BASE_URL}/contacts/accept-invitation`,
       {
-        method: 'PATCH',
+        method: 'POST',
         headers: getAuthHeaders(true),
-        body: JSON.stringify({ fcmToken }),
+        body: JSON.stringify({
+          invitationCode: cleanCode,
+        }),
       }
     );
 
     if (!response.ok) {
       const msg = await parseErrorMessage(
         response,
-        `HTTP ${response.status}`
+        `HTTP ${response.status}: Failed to accept invitation`
       );
 
       return { success: false, error: msg };
     }
 
-    const data: TrustedContact = await response.json();
+    const data: AcceptInvitationResponse = await response.json();
 
     return { success: true, data };
   } catch (err: any) {
     return {
       success: false,
-      error: err.message || 'Failed to register contact device',
+      error: err.message || 'Failed to accept invitation',
     };
   }
 }
 
 /**
- * Delete a trusted contact
+ * Delete a trusted contact.
  */
 export async function deleteTrustedContactApi(
   contactId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const response = await fetch(
-      `${API_BASE_URL}/contacts/${contactId}`,
+      `${API_BASE_URL}/contacts/${encodeURIComponent(contactId)}`,
       {
         method: 'DELETE',
         headers: getAuthHeaders(false),
@@ -385,11 +402,7 @@ export async function deleteTrustedContactApi(
     );
 
     if (!response.ok) {
-      const msg = await parseErrorMessage(
-        response,
-        `HTTP ${response.status}`
-      );
-
+      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
       return { success: false, error: msg };
     }
 
@@ -397,13 +410,13 @@ export async function deleteTrustedContactApi(
   } catch (err: any) {
     return {
       success: false,
-      error: err.message,
+      error: err.message || 'Failed to delete contact',
     };
   }
 }
 
 /**
- * Admin: Fetch all live active SOS incidents
+ * Admin: Fetch all active SOS incidents.
  */
 export async function getActiveIncidentsApi(): Promise<{
   success: boolean;
@@ -417,11 +430,7 @@ export async function getActiveIncidentsApi(): Promise<{
     });
 
     if (!response.ok) {
-      const msg = await parseErrorMessage(
-        response,
-        `HTTP ${response.status}`
-      );
-
+      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
       return { success: false, error: msg };
     }
 
@@ -437,7 +446,7 @@ export async function getActiveIncidentsApi(): Promise<{
 }
 
 /**
- * Admin: Acknowledge an incident in the SafeSpace admin console
+ * Admin: Acknowledge an incident in the SafeSpace admin console.
  */
 export async function acknowledgeSOSApi(
   incidentId: string,
@@ -446,7 +455,7 @@ export async function acknowledgeSOSApi(
 ): Promise<{ success: boolean; data?: SOSResponse; error?: string }> {
   try {
     const response = await fetch(
-      `${API_BASE_URL}/sos/${incidentId}/acknowledge`,
+      `${API_BASE_URL}/sos/${encodeURIComponent(incidentId)}/acknowledge`,
       {
         method: 'POST',
         headers: getAuthHeaders(true),
@@ -455,11 +464,7 @@ export async function acknowledgeSOSApi(
     );
 
     if (!response.ok) {
-      const msg = await parseErrorMessage(
-        response,
-        `HTTP ${response.status}`
-      );
-
+      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
       return { success: false, error: msg };
     }
 
@@ -475,14 +480,14 @@ export async function acknowledgeSOSApi(
 }
 
 /**
- * Fetch incident details by ID (used for live status updates)
+ * Fetch incident details by ID for live status updates.
  */
 export async function getIncidentDetailApi(
   incidentId: string
 ): Promise<{ success: boolean; data?: SOSIncidentDetail; error?: string }> {
   try {
     const response = await fetch(
-      `${API_BASE_URL}/sos/${incidentId}`,
+      `${API_BASE_URL}/sos/${encodeURIComponent(incidentId)}`,
       {
         method: 'GET',
         headers: getAuthHeaders(false),
@@ -490,11 +495,7 @@ export async function getIncidentDetailApi(
     );
 
     if (!response.ok) {
-      const msg = await parseErrorMessage(
-        response,
-        `HTTP ${response.status}`
-      );
-
+      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
       return { success: false, error: msg };
     }
 

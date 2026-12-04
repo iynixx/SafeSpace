@@ -1,3 +1,4 @@
+
 package com.safespace.config;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -13,7 +14,6 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -25,8 +25,12 @@ public class JwtService {
 
     private static final Logger log = LoggerFactory.getLogger(JwtService.class);
     private static final String HMAC_ALGORITHM = "HmacSHA256";
-    private static final Base64.Encoder URL_ENCODER = Base64.getUrlEncoder().withoutPadding();
-    private static final Base64.Decoder URL_DECODER = Base64.getUrlDecoder();
+
+    private static final Base64.Encoder URL_ENCODER =
+            Base64.getUrlEncoder().withoutPadding();
+
+    private static final Base64.Decoder URL_DECODER =
+            Base64.getUrlDecoder();
 
     private final ObjectMapper objectMapper;
 
@@ -44,18 +48,25 @@ public class JwtService {
 
     @PostConstruct
     public void init() {
-        if (configuredSecret != null && configuredSecret.trim().length() >= 32) {
-            this.signingKey = configuredSecret.trim().getBytes(StandardCharsets.UTF_8);
-            log.info("JWT signing key initialized from configured secret.");
-        } else {
-            byte[] randomKey = new byte[32];
-            new SecureRandom().nextBytes(randomKey);
-            this.signingKey = randomKey;
-            log.warn("SAFESPACE_JWT_SECRET not configured (or < 32 chars). Generated an ephemeral random JWT signing key for this server run.");
+        if (configuredSecret == null || configuredSecret.trim().length() < 32) {
+            throw new IllegalStateException(
+                    "SAFESPACE_JWT_SECRET is missing or too short. "
+                    + "Configure a secure secret with at least 32 characters."
+            );
         }
+
+        this.signingKey = configuredSecret.trim()
+                .getBytes(StandardCharsets.UTF_8);
+
+        log.info("JWT signing key initialized successfully.");
     }
 
-    public String generateToken(String userId, String email, String fullName, UserRole role) {
+    public String generateToken(
+            String userId,
+            String email,
+            String fullName,
+            UserRole role) {
+
         try {
             long nowSec = Instant.now().getEpochSecond();
             long expSec = nowSec + Math.max(60, expirationMs / 1000);
@@ -72,28 +83,38 @@ public class JwtService {
             payload.put("iat", nowSec);
             payload.put("exp", expSec);
 
-            String encodedHeader = URL_ENCODER.encodeToString(objectMapper.writeValueAsBytes(header));
-            String encodedPayload = URL_ENCODER.encodeToString(objectMapper.writeValueAsBytes(payload));
+            String encodedHeader = URL_ENCODER.encodeToString(
+                    objectMapper.writeValueAsBytes(header));
+
+            String encodedPayload = URL_ENCODER.encodeToString(
+                    objectMapper.writeValueAsBytes(payload));
+
             String signingInput = encodedHeader + "." + encodedPayload;
             String signature = sign(signingInput);
 
             return signingInput + "." + signature;
+
         } catch (Exception ex) {
-            throw new IllegalStateException("Failed to generate JWT token", ex);
+            throw new IllegalStateException(
+                    "Failed to generate JWT token", ex);
         }
     }
 
     public Optional<AuthenticatedUser> validateAndParse(String token) {
+
         if (token == null || token.isBlank()) {
             return Optional.empty();
         }
+
         try {
             String[] parts = token.split("\\.");
+
             if (parts.length != 3) {
                 return Optional.empty();
             }
 
             String signingInput = parts[0] + "." + parts[1];
+
             byte[] expectedSig = signRaw(signingInput);
             byte[] actualSig = URL_DECODER.decode(parts[2]);
 
@@ -102,21 +123,27 @@ public class JwtService {
             }
 
             Map<String, Object> header = objectMapper.readValue(
-                URL_DECODER.decode(parts[0]), new TypeReference<>() {}
+                    URL_DECODER.decode(parts[0]),
+                    new TypeReference<>() {}
             );
+
             if (!"HS256".equals(header.get("alg"))) {
                 return Optional.empty();
             }
 
             Map<String, Object> claims = objectMapper.readValue(
-                URL_DECODER.decode(parts[1]), new TypeReference<>() {}
+                    URL_DECODER.decode(parts[1]),
+                    new TypeReference<>() {}
             );
 
             Object expObj = claims.get("exp");
+
             if (!(expObj instanceof Number)) {
                 return Optional.empty();
             }
+
             long expSec = ((Number) expObj).longValue();
+
             if (Instant.now().getEpochSecond() >= expSec) {
                 return Optional.empty();
             }
@@ -126,17 +153,21 @@ public class JwtService {
             String fullName = asString(claims.get("name"));
             String roleStr = asString(claims.get("role"));
 
-            if (userId == null || roleStr == null) {
+            if (userId == null || userId.isBlank()
+                    || roleStr == null || roleStr.isBlank()) {
                 return Optional.empty();
             }
 
             UserRole role = UserRole.valueOf(roleStr);
+
             return Optional.of(new AuthenticatedUser(
-                userId,
-                email != null ? email : "",
-                fullName != null ? fullName : (role == UserRole.ROLE_ADMIN ? "Admin" : "User"),
-                role
+                    userId,
+                    email != null ? email : "",
+                    fullName != null ? fullName
+                            : (role == UserRole.ROLE_ADMIN ? "Admin" : "User"),
+                    role
             ));
+
         } catch (Exception ex) {
             log.debug("JWT validation failed: {}", ex.getMessage());
             return Optional.empty();
@@ -149,7 +180,9 @@ public class JwtService {
 
     private byte[] signRaw(String input) throws Exception {
         Mac mac = Mac.getInstance(HMAC_ALGORITHM);
+
         mac.init(new SecretKeySpec(signingKey, HMAC_ALGORITHM));
+
         return mac.doFinal(input.getBytes(StandardCharsets.UTF_8));
     }
 

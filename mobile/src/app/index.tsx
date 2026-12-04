@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -17,16 +18,22 @@ import { requestAppPermissionsOnce } from '../services/permissionsService';
 
 export default function HomeScreen() {
   const router = useRouter();
-  const [currentUser, setCurrentUser] = useState<UserSession | null>(authService.getCurrentUser());
+
+  const [currentUser, setCurrentUser] = useState<UserSession | null>(
+    authService.getCurrentUser()
+  );
 
   // Auth gate: redirect to login if no session exists
   useEffect(() => {
     const user = authService.getCurrentUser();
+
     if (!user || !user.token || user.token === '') {
       router.replace('/login' as any);
       return;
     }
+
     setCurrentUser(user);
+
     if (user.role !== 'ROLE_ADMIN') {
       void requestAppPermissionsOnce();
     }
@@ -34,10 +41,12 @@ export default function HomeScreen() {
 
   const handleSOSPress = () => {
     const user = authService.getCurrentUser();
+
     if (!user || !user.token || user.token === '') {
       router.replace('/login' as any);
       return;
     }
+
     router.push('/sos');
   };
 
@@ -58,14 +67,22 @@ export default function HomeScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#F6F8F7' }} edges={['top', 'left', 'right']}>
+    <SafeAreaView
+      style={{ flex: 1, backgroundColor: '#F6F8F7' }}
+      edges={['top', 'left', 'right']}
+    >
       <StatusBar barStyle="dark-content" />
 
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 24, paddingTop: 10, paddingBottom: 30 }}
+        contentContainerStyle={{
+          alignItems: 'center',
+          paddingHorizontal: 24,
+          paddingTop: 10,
+          paddingBottom: 30,
+        }}
       >
-        {/* Top Header Bar: Clean Card with User & Sign Out */}
+        {/* Top Header Bar: User & Sign Out */}
         <View
           style={{
             width: '100%',
@@ -86,20 +103,40 @@ export default function HomeScreen() {
             elevation: 2,
           }}
         >
-          <Text style={{ fontSize: 14, color: '#172A3A', fontWeight: 'bold' }}>
-            👤 {currentUser?.role === 'ROLE_ADMIN' ? 'Admin' : 'User'}
+          <Text
+            style={{
+              fontSize: 14,
+              color: '#172A3A',
+              fontWeight: 'bold',
+            }}
+          >
+            👤 {currentUser.role === 'ROLE_ADMIN' ? 'Admin' : 'User'}
           </Text>
+
           <Pressable
-            style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 }}
+            style={{
+              backgroundColor: '#FEE2E2',
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              borderRadius: 8,
+            }}
             onPress={handleSignOut}
             accessibilityRole="button"
           >
-            <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: 'bold' }}>Sign Out</Text>
+            <Text
+              style={{
+                color: '#DC2626',
+                fontSize: 12,
+                fontWeight: 'bold',
+              }}
+            >
+              Sign Out
+            </Text>
           </Pressable>
         </View>
 
-        {/* Admin Quick Shortcut if logged in as Campus Security */}
-        {currentUser?.role === 'ROLE_ADMIN' && (
+        {/* Admin Quick Shortcut */}
+        {currentUser.role === 'ROLE_ADMIN' && (
           <Pressable
             style={{
               width: '100%',
@@ -113,67 +150,86 @@ export default function HomeScreen() {
             }}
             onPress={() => router.push('/sos')}
           >
-            <Text style={{ color: '#38BDF8', fontWeight: 'bold', fontSize: 13 }}>
+            <Text
+              style={{
+                color: '#38BDF8',
+                fontWeight: 'bold',
+                fontSize: 13,
+              }}
+            >
               🛡️ Open SafeSpace Admin Console →
             </Text>
           </Pressable>
         )}
 
-      {/* SafeSpace Application Logo */}
-      <Image
-        source={require('../../assets/images/safespace-logo.png')}
-        style={styles.logoImage}
-        resizeMode="contain"
-        accessibilityLabel="SafeSpace Logo"
-      />
+        {/* SafeSpace Application Logo */}
+        <Image
+          source={require('../../assets/images/safespace-logo.png')}
+          style={styles.logoImage}
+          resizeMode="contain"
+          accessibilityLabel="SafeSpace Logo"
+        />
 
-      {/* Application Name */}
-      <Text style={styles.logo}>SafeSpace</Text>
+        {/* Application Name */}
+        <Text style={styles.logo}>SafeSpace</Text>
 
-      {/* Subtitle */}
-      <Text style={styles.subtitle}>
-        Your safety matters.
-      </Text>
-
-      {/* Application Description */}
-      <Text style={styles.description}>
-        A safer space to seek help, preserve
-        evidence and report incidents.
-      </Text>
-
-      {/* Module 1: SOS & Emergency Routing */}
-      <Pressable
-        style={styles.sos}
-        onPress={handleSOSPress}
-      >
-        <Text style={styles.sosText}>
-          SOS
+        {/* Subtitle */}
+        <Text style={styles.subtitle}>
+          Your safety matters.
         </Text>
-      </Pressable>
 
-      {/* Module Section Heading */}
-      <Text style={styles.heading}>
-        How can we help you?
-      </Text>
+        {/* Application Description */}
+        <Text style={styles.description}>
+          A safer space to seek help, preserve
+          evidence and report incidents.
+        </Text>
 
-      {/* Navigation to Other Modules */}
-      {modules.map((module) => (
+        {/* Module 1: SOS & Emergency Routing */}
         <Pressable
-          key={module.name}
-          style={styles.button}
-          onPress={() => router.push(module.path)}
+          style={styles.sos}
+          onPress={handleSOSPress}
         >
-          <Text style={styles.buttonText}>
-            {module.name}
+          <Text style={styles.sosText}>
+            SOS
           </Text>
         </Pressable>
-      ))}
 
-      {/* Development Warning */}
-      <Text style={styles.note}>
-        Development preview — not for real emergencies.
-      </Text>
-    </ScrollView>
-  </SafeAreaView>
+        {/* Module Section Heading */}
+        <Text style={styles.heading}>
+          How can we help you?
+        </Text>
+
+        {/* Navigation to Other Modules */}
+        {modules.map((module) => (
+          <Pressable
+            key={module.name}
+            style={styles.button}
+            onPress={() => router.push(module.path)}
+          >
+            <Text style={styles.buttonText}>
+              {module.name}
+            </Text>
+          </Pressable>
+        ))}
+
+        {/* Accept Trusted Contact Invitation - Students Only */}
+        {currentUser.role === 'ROLE_STUDENT' && (
+          <Pressable
+            style={styles.button}
+            onPress={() => router.push('/accept-invitation' as any)}
+            accessibilityRole="button"
+          >
+            <Text style={styles.buttonText}>
+              Accept Trusted Contact Invitation
+            </Text>
+          </Pressable>
+        )}
+
+        {/* Development Warning */}
+        <Text style={styles.note}>
+          Development preview — not for real emergencies.
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
