@@ -17,17 +17,21 @@ web-build/
 .env
 .env.*
 !.env.example
-*.keystore
-*.jks
+
+# Firebase credentials
 google-services.json
 serviceAccountKey.json
+backend/serviceAccountKey.json
+
+# Android signing keys
+*.keystore
+*.jks
+
+# Python / FastAPI
+venv/
+__pycache__/
+*.py[cod]
 
 # System files
 .DS_Store
 Thumbs.db
-
-# Python / FastAPI backend
-.env
-venv/
-__pycache__/
-*.py[cod]
