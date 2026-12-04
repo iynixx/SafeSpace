@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from 'react';
 import * as Crypto from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
@@ -71,6 +72,7 @@ async function ensureReadableLocalUri(
     /[^a-zA-Z0-9._-]/g,
     '_'
   );
+
   const destUri = `${FileSystem.documentDirectory}temp_${Date.now()}_${safeName}`;
 
   await FileSystem.copyAsync({
@@ -116,6 +118,7 @@ async function uploadLocalMediaToCloudinary(
   if (Platform.OS === 'web') {
     const response = await fetch(fileUri);
     const blob = await response.blob();
+
     const formData = new FormData();
     formData.append('file', blob, fileName || `evidence_${Date.now()}`);
     formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
@@ -127,11 +130,13 @@ async function uploadLocalMediaToCloudinary(
     });
 
     const data = await res.json();
+
     if (!res.ok || !data.secure_url) {
       throw new Error(
         data.error?.message || `Cloudinary web error (${res.status})`
       );
     }
+
     return data.secure_url;
   }
 
@@ -209,6 +214,7 @@ export default function EvidencePickerModal({
   initialLocalFiles,
   onClose,
   onConfirm,
+  onPickerError,
 }: Props) {
   const [vaultItems, setVaultItems] = useState<EvidenceItem[]>([]);
   const [isLoadingVault, setIsLoadingVault] = useState(false);
@@ -283,11 +289,13 @@ export default function EvidencePickerModal({
       }
 
       setIsUploadingLocal(true);
+
       const now = new Date().toISOString().replace('T', ' ').slice(0, 16);
 
       const newLocalItems: EvidenceItem[] = await Promise.all(
         result.assets.map(async (asset, index) => {
           const mimeType = asset.mimeType || 'application/octet-stream';
+
           const { readableUri, isTemp } = await ensureReadableLocalUri(
             asset.uri,
             asset.name
@@ -319,15 +327,16 @@ export default function EvidencePickerModal({
             };
           } finally {
             if (isTemp) {
-              FileSystem.deleteAsync(readableUri, { idempotent: true }).catch(
-                () => {}
-              );
+              FileSystem.deleteAsync(readableUri, {
+                idempotent: true,
+              }).catch(() => {});
             }
           }
         })
       );
 
       setDraftLocalFiles((prev) => [...prev, ...newLocalItems]);
+
       Alert.alert(
         'Upload Successful',
         `${newLocalItems.length} file(s) uploaded.`
@@ -337,7 +346,9 @@ export default function EvidencePickerModal({
         error instanceof Error
           ? error.message
           : 'Unable to upload selected file.';
+
       Alert.alert('Upload Failed', errMsg);
+      onPickerError(errMsg);
     } finally {
       setIsUploadingLocal(false);
     }
@@ -505,7 +516,9 @@ export default function EvidencePickerModal({
                             style={styles.previewButton}
                             onPress={() => setPreviewingEvidence(item)}
                           >
-                            <Text style={styles.previewButtonText}>Preview</Text>
+                            <Text style={styles.previewButtonText}>
+                              Preview
+                            </Text>
                           </TouchableOpacity>
 
                           <TouchableOpacity

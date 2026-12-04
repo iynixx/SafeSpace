@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -8,6 +9,8 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+
 import {
   getTrustedContactsApi,
   addTrustedContactApi,
@@ -19,10 +22,20 @@ interface TrustedContactsViewProps {
   studentId: string;
 }
 
-export default function TrustedContactsView({ studentId }: TrustedContactsViewProps) {
+interface InvitationDetails {
+  contactName: string;
+  code: string;
+  expiresAt: string | null;
+}
+
+export default function TrustedContactsView({
+  studentId,
+}: TrustedContactsViewProps) {
   const [contacts, setContacts] = useState<TrustedContact[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [latestInvitation, setLatestInvitation] =
+    useState<InvitationDetails | null>(null);
 
   // Form state
   const [name, setName] = useState('');
@@ -38,83 +51,170 @@ export default function TrustedContactsView({ studentId }: TrustedContactsViewPr
   const fetchContacts = async () => {
     setLoading(true);
     const res = await getTrustedContactsApi(studentId);
+
     if (res.success && res.data) {
       setContacts(res.data);
     }
+
     setLoading(false);
   };
 
   const handleAddContact = async () => {
     if (!name.trim() || !phone.trim()) {
-      Alert.alert('Required Fields', 'Please enter both the contact name and phone number.');
+      Alert.alert(
+        'Required Fields',
+        'Please enter both the contact name and phone number.',
+      );
       return;
     }
 
     if (!consent) {
-      Alert.alert('Consent Required', 'The recipient must consent to receiving emergency alerts.');
+      Alert.alert(
+        'Consent Required',
+        'The recipient must consent to receiving emergency alerts.',
+      );
       return;
     }
 
     setSubmitting(true);
-    const res = await addTrustedContactApi({
-      studentId,
-      name: name.trim(),
-      phoneNumber: phone.trim(),
-      relationship,
-      consentGranted: consent,
-      fcmToken: `sample-token-${Date.now()}`,
-    });
 
-    if (res.success && res.data) {
-      setContacts((prev) => [...prev, res.data!]);
-      setName('');
-      setPhone('');
-      setShowAddForm(false);
-      Alert.alert('Contact Enrolled', `${res.data.name} has been enrolled as a trusted contact.`);
-    } else {
-      Alert.alert('Enrolment Error', res.error || 'Could not enrol contact.');
+    try {
+      const res = await addTrustedContactApi({
+        name: name.trim(),
+        phoneNumber: phone.trim(),
+        relationship,
+        consentGranted: consent,
+      });
+
+      if (res.success && res.data) {
+        const createdContact = res.data;
+
+        setContacts((prev) => [...prev, createdContact]);
+
+        if (createdContact.invitationCode) {
+          setLatestInvitation({
+            contactName: createdContact.name,
+            code: createdContact.invitationCode,
+            expiresAt: createdContact.invitationExpiresAt ?? null,
+          });
+        } else {
+          setLatestInvitation(null);
+          Alert.alert(
+            'Contact Added',
+            'The contact was added, but no invitation code was returned. Please check the backend response.',
+          );
+        }
+
+        setName('');
+        setPhone('');
+        setRelationship('Friend');
+        setConsent(true);
+        setShowAddForm(false);
+      } else {
+        Alert.alert(
+          'Enrolment Error',
+          res.error || 'Could not enrol contact.',
+        );
+      }
+    } catch {
+      Alert.alert(
+        'Enrolment Error',
+        'Something went wrong while adding the contact.',
+      );
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
+  };
+
+  const handleCopyInvitationCode = async () => {
+    if (!latestInvitation?.code) return;
+
+    try {
+      await Clipboard.setStringAsync(latestInvitation.code);
+
+      Alert.alert(
+        'Code Copied',
+        'Share this invitation code with your trusted contact.',
+      );
+    } catch {
+      Alert.alert(
+        'Copy Failed',
+        'Unable to copy the invitation code. Please copy it manually.',
+      );
+    }
+  };
+
+  const getExpiryText = () => {
+    if (!latestInvitation?.expiresAt) {
+      return 'This code expires 24 hours after creation.';
+    }
+
+    const expiryDate = new Date(latestInvitation.expiresAt);
+
+    if (Number.isNaN(expiryDate.getTime())) {
+      return 'This code expires 24 hours after creation.';
+    }
+
+    return `Expires: ${expiryDate.toLocaleString()}`;
   };
 
   const handleDelete = (contactId: string, contactName: string) => {
-    Alert.alert('Remove Contact?', `Remove ${contactName} from your trusted emergency contacts?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          const res = await deleteTrustedContactApi(contactId);
-          if (res.success) {
-            setContacts((prev) => prev.filter((c) => c.contactId !== contactId));
-          }
+    Alert.alert(
+      'Remove Contact?',
+      `Remove ${contactName} from your trusted emergency contacts?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            const res = await deleteTrustedContactApi(contactId);
+
+            if (res.success) {
+              setContacts((prev) =>
+                prev.filter((c) => c.contactId !== contactId),
+              );
+
+              if (latestInvitation?.contactName === contactName) {
+                setLatestInvitation(null);
+              }
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   return (
     <View style={tcStyles.container}>
       <View style={tcStyles.headerRow}>
         <View style={{ flex: 1 }}>
-          <Text style={tcStyles.sectionTitle}>👥 Trusted Emergency Contacts</Text>
+          <Text style={tcStyles.sectionTitle}>
+            👥 Trusted Emergency Contacts
+          </Text>
           <Text style={tcStyles.sectionSubtitle}>
-            Enrolled recipients receive automatic silent push alerts when you activate SOS.
+            Enrolled recipients receive automatic silent push alerts when you
+            activate SOS.
           </Text>
         </View>
+
         <Pressable
           style={tcStyles.addToggleBtn}
           onPress={() => setShowAddForm(!showAddForm)}
           accessibilityRole="button"
         >
-          <Text style={tcStyles.addToggleBtnText}>{showAddForm ? '✕ Close' : '+ Enrol'}</Text>
+          <Text style={tcStyles.addToggleBtnText}>
+            {showAddForm ? '✕ Close' : '+ Enrol'}
+          </Text>
         </Pressable>
       </View>
 
       {/* Add Contact Form */}
       {showAddForm && (
         <View style={tcStyles.formCard}>
-          <Text style={tcStyles.formTitle}>Enrol New Emergency Contact</Text>
+          <Text style={tcStyles.formTitle}>
+            Enrol New Emergency Contact
+          </Text>
 
           <Text style={tcStyles.label}>Full Name</Text>
           <TextInput
@@ -140,7 +240,10 @@ export default function TrustedContactsView({ studentId }: TrustedContactsViewPr
             {['Family', 'Roommate', 'Friend', 'Lecturer'].map((rel) => (
               <Pressable
                 key={rel}
-                style={[tcStyles.relPill, relationship === rel && tcStyles.relPillActive]}
+                style={[
+                  tcStyles.relPill,
+                  relationship === rel && tcStyles.relPillActive,
+                ]}
                 onPress={() => setRelationship(rel)}
               >
                 <Text
@@ -162,16 +265,26 @@ export default function TrustedContactsView({ studentId }: TrustedContactsViewPr
             accessibilityRole="checkbox"
             accessibilityState={{ checked: consent }}
           >
-            <View style={[tcStyles.checkbox, consent && tcStyles.checkboxChecked]}>
+            <View
+              style={[
+                tcStyles.checkbox,
+                consent && tcStyles.checkboxChecked,
+              ]}
+            >
               {consent && <Text style={tcStyles.checkmark}>✓</Text>}
             </View>
+
             <Text style={tcStyles.consentText}>
-              Recipient has consented to receive automatic emergency alerts from SafeSpace.
+              Recipient has consented to receive automatic emergency alerts
+              from SafeSpace.
             </Text>
           </Pressable>
 
           <Pressable
-            style={[tcStyles.submitBtn, submitting && { opacity: 0.6 }]}
+            style={[
+              tcStyles.submitBtn,
+              submitting && { opacity: 0.6 },
+            ]}
             onPress={handleAddContact}
             disabled={submitting}
             accessibilityRole="button"
@@ -179,19 +292,65 @@ export default function TrustedContactsView({ studentId }: TrustedContactsViewPr
             {submitting ? (
               <ActivityIndicator color="#FFFFFF" size="small" />
             ) : (
-              <Text style={tcStyles.submitBtnText}>Verify & Save Contact</Text>
+              <Text style={tcStyles.submitBtnText}>
+                Verify & Save Contact
+              </Text>
             )}
           </Pressable>
         </View>
       )}
 
+      {/* One-time Invitation Code */}
+      {latestInvitation && (
+        <View style={tcStyles.invitationCard}>
+          <Text style={tcStyles.invitationTitle}>
+            Invitation Code Generated
+          </Text>
+
+          <Text style={tcStyles.invitationDescription}>
+            Share this code with {latestInvitation.contactName}. They must
+            log in using their own SafeSpace student account and accept your
+            invitation.
+          </Text>
+
+          <View style={tcStyles.codeBox}>
+            <Text selectable style={tcStyles.invitationCode}>
+              {latestInvitation.code}
+            </Text>
+          </View>
+
+          <Pressable
+            style={tcStyles.copyCodeBtn}
+            onPress={handleCopyInvitationCode}
+            accessibilityRole="button"
+          >
+            <Text style={tcStyles.copyCodeBtnText}>
+              Copy Invitation Code
+            </Text>
+          </Pressable>
+
+          <Text style={tcStyles.expiryText}>
+            {getExpiryText()}
+          </Text>
+
+          <Text style={tcStyles.pendingNote}>
+            This invitation can only be used once. The contact will become
+            active after they accept it.
+          </Text>
+        </View>
+      )}
+
       {/* Enrolled Contacts List */}
       {loading ? (
-        <ActivityIndicator color="#247D78" style={{ marginVertical: 10 }} />
+        <ActivityIndicator
+          color="#247D78"
+          style={{ marginVertical: 10 }}
+        />
       ) : contacts.length === 0 ? (
         <View style={tcStyles.emptyBox}>
           <Text style={tcStyles.emptyText}>
-            No trusted contacts enrolled yet. Tap "+ Enrol" to add your roommates or family.
+            No trusted contacts enrolled yet. Tap "+ Enrol" to add your
+            roommates or family.
           </Text>
         </View>
       ) : (
@@ -202,9 +361,20 @@ export default function TrustedContactsView({ studentId }: TrustedContactsViewPr
                 <Text style={tcStyles.contactName}>{c.name}</Text>
                 <Text style={tcStyles.relBadge}>{c.relationship}</Text>
               </View>
-              <Text style={tcStyles.phoneText}>📞 {c.phoneNumber}</Text>
-              <Text style={tcStyles.consentBadge}>✓ Recipient Consent Recorded</Text>
+
+              <Text style={tcStyles.phoneText}>
+                📞 {c.phoneNumber}
+              </Text>
+
+              <Text style={tcStyles.consentBadge}>
+                ✓ Recipient Consent Recorded
+              </Text>
+
+              <Text style={tcStyles.statusText}>
+                Invitation: {c.invitationStatus ?? 'PENDING'}
+              </Text>
             </View>
+
             <Pressable
               style={tcStyles.deleteBtn}
               onPress={() => handleDelete(c.contactId, c.name)}
@@ -352,6 +522,64 @@ const tcStyles = StyleSheet.create({
     fontSize: 13,
     fontWeight: 'bold',
   },
+  invitationCard: {
+    backgroundColor: '#F0F7F5',
+    borderColor: '#247D78',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+  },
+  invitationTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#172A3A',
+    marginBottom: 6,
+  },
+  invitationDescription: {
+    fontSize: 11,
+    color: '#546E7A',
+    lineHeight: 16,
+    marginBottom: 10,
+  },
+  codeBox: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CFD8DC',
+    borderRadius: 8,
+    padding: 12,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  invitationCode: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#172A3A',
+    letterSpacing: 1,
+    textAlign: 'center',
+  },
+  copyCodeBtn: {
+    backgroundColor: '#247D78',
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  copyCodeBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  expiryText: {
+    fontSize: 10,
+    color: '#546E7A',
+    marginTop: 8,
+  },
+  pendingNote: {
+    fontSize: 10,
+    color: '#8A5A00',
+    lineHeight: 15,
+    marginTop: 5,
+  },
   emptyBox: {
     paddingVertical: 14,
     alignItems: 'center',
@@ -402,6 +630,12 @@ const tcStyles = StyleSheet.create({
     fontSize: 10,
     color: '#2E7D32',
     fontWeight: '500',
+  },
+  statusText: {
+    fontSize: 10,
+    color: '#8A5A00',
+    marginTop: 3,
+    fontWeight: '600',
   },
   deleteBtn: {
     paddingHorizontal: 8,
