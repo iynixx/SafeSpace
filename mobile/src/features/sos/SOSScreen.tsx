@@ -25,12 +25,13 @@ import {
   type EmergencyMode as ApiEmergencyMode,
 } from '../../services/sosApiService';
 import { emergencySessionStore } from '../../services/emergencySessionStore';
-import { authService, UserSession } from '../../services/authService';
+import { authService, UserRole, UserSession } from '../../services/authService';
 import { useRouter } from 'expo-router';
 import EscapeModeView from './EscapeModeView';
 import HideRescueModeView from './HideRescueModeView';
 import SafeDirectoryView from './SafeDirectoryView';
 import TrustedContactsView from './TrustedContactsView';
+import SecurityAdminDashboard from '../admin/SecurityAdminDashboard';
 
 type EmergencyMode = 'escape' | 'hide' | null;
 
@@ -60,6 +61,7 @@ export default function SOSScreen() {
   const restoredSession = emergencySessionStore.getState();
 
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
+  const [backendStatusText, setBackendStatusText] = useState<string>('Connecting to backend...');
 
   // GPS state
   const [location, setLocation] = useState<GPSCoordinates | null>(restoredSession.location);
@@ -103,7 +105,7 @@ export default function SOSScreen() {
         if (res.data.status !== incidentStatus) {
           setIncidentStatus(res.data.status);
           if (res.data.status === 'ACKNOWLEDGED' && res.data.acknowledgedBy) {
-            setAlertNotice(`✓ Campus Security patrol dispatched by ${res.data.acknowledgedBy}!`);
+            setAlertNotice(`✓ Alert acknowledged by ${res.data.acknowledgedBy}`);
           }
         }
       }
@@ -114,7 +116,18 @@ export default function SOSScreen() {
 
   const verifyBackend = async () => {
     const res = await checkSOSBackendHealth();
-    setBackendOnline(res.success);
+    if (res.success && res.data) {
+      const isUp = res.data.status === 'UP';
+      setBackendOnline(isUp);
+      setBackendStatusText(
+        isUp
+          ? '● Connected to Backend & Firebase Firestore'
+          : `▲ ${res.data.message}`
+      );
+    } else {
+      setBackendOnline(false);
+      setBackendStatusText('▲ Backend Server Offline. Tap to Retry.');
+    }
   };
 
   const handleGetLocation = async (activeIncidentId?: string) => {
@@ -263,6 +276,18 @@ export default function SOSScreen() {
     );
   };
 
+  // If Admin role is active (via signed backend JWT), render the Admin Console
+  if (currentUser.role === 'ROLE_ADMIN') {
+    return (
+      <SecurityAdminDashboard
+        onLogout={() => {
+          authService.logout();
+          router.replace('/login' as any);
+        }}
+      />
+    );
+  }
+
   const sosActive = incidentId !== null;
   const isAcknowledged = incidentStatus === 'ACKNOWLEDGED';
 
@@ -270,7 +295,7 @@ export default function SOSScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <StatusBar barStyle="dark-content" />
 
-      {/* Sign Out Bar */}
+      {/* User Banner & Sign Out */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <Text style={{ fontSize: 13, color: '#172A3A', fontWeight: 'bold' }}>
           👤 User
@@ -294,7 +319,8 @@ export default function SOSScreen() {
       <Text style={styles.subtitle}>SafeSpace Emergency Routing Subsystem</Text>
 
       {/* Backend Health Banner */}
-      <View
+      <Pressable
+        onPress={() => void verifyBackend()}
         style={[
           styles.warningBox,
           backendOnline === true && { backgroundColor: '#E8F5E9', borderColor: '#4CAF50' },
@@ -308,13 +334,9 @@ export default function SOSScreen() {
             backendOnline === false && { color: '#C62828' },
           ]}
         >
-          {backendOnline === true
-            ? '● Backend Server Connected (Port 8080)'
-            : backendOnline === false
-            ? '▲ Backend Server Offline. Tap to Retry.'
-            : 'Connecting to backend...'}
+          {backendStatusText}
         </Text>
-      </View>
+      </Pressable>
 
       {/* Primary SOS Action Card */}
       <View style={styles.sosCard}>
@@ -356,7 +378,7 @@ export default function SOSScreen() {
                   isAcknowledged && { color: '#1B5E20' },
                 ]}
               >
-                {isAcknowledged ? 'PATROL EN ROUTE' : 'SOS ACTIVE'} — {incidentId}
+                {isAcknowledged ? 'ACKNOWLEDGED' : 'SOS ACTIVE'} — {incidentId}
               </Text>
               <Text
                 style={[

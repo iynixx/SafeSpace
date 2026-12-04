@@ -1,22 +1,30 @@
 package com.safespace.sos.model;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 public class SOSIncident {
     private String incidentId;
     private String studentId;
     private SOSIncidentStatus status;
     private EmergencyMode mode;
-    
+
     // GPS never blocks alert creation
     private Double latitude;
     private Double longitude;
     private Double accuracy;
     private Instant locationTimestamp;
 
-    // Security dispatch acknowledgment
+    // Admin dispatch acknowledgment
     private String acknowledgedBy;
     private Instant acknowledgedAt;
+    private String dispatchNotes;
+
+    // FCM notification telemetry (acceptance vs failures; does not assert device delivery)
+    private int fcmAcceptedCount;
+    private int fcmFailedCount;
+    private List<NotificationAttempt> notificationAttempts = new ArrayList<>();
 
     private Instant createdAt;
     private Instant updatedAt;
@@ -38,7 +46,6 @@ public class SOSIncident {
         this.updatedAt = Instant.now();
     }
 
-    // Getters and Setters
     public String getIncidentId() { return incidentId; }
     public void setIncidentId(String incidentId) { this.incidentId = incidentId; }
 
@@ -46,14 +53,14 @@ public class SOSIncident {
     public void setStudentId(String studentId) { this.studentId = studentId; }
 
     public SOSIncidentStatus getStatus() { return status; }
-    public void setStatus(SOSIncidentStatus status) { 
-        this.status = status; 
+    public void setStatus(SOSIncidentStatus status) {
+        this.status = status;
         this.updatedAt = Instant.now();
     }
 
     public EmergencyMode getMode() { return mode; }
-    public void setMode(EmergencyMode mode) { 
-        this.mode = mode; 
+    public void setMode(EmergencyMode mode) {
+        this.mode = mode;
         this.updatedAt = Instant.now();
     }
 
@@ -70,7 +77,7 @@ public class SOSIncident {
     public void setLocationTimestamp(Instant locationTimestamp) { this.locationTimestamp = locationTimestamp; }
 
     public String getAcknowledgedBy() { return acknowledgedBy; }
-    public void setAcknowledgedBy(String acknowledgedBy) { 
+    public void setAcknowledgedBy(String acknowledgedBy) {
         this.acknowledgedBy = acknowledgedBy;
         this.updatedAt = Instant.now();
     }
@@ -78,8 +85,26 @@ public class SOSIncident {
     public Instant getAcknowledgedAt() { return acknowledgedAt; }
     public void setAcknowledgedAt(Instant acknowledgedAt) { this.acknowledgedAt = acknowledgedAt; }
 
+    public String getDispatchNotes() { return dispatchNotes; }
+    public void setDispatchNotes(String dispatchNotes) { this.dispatchNotes = dispatchNotes; }
+
+    public int getFcmAcceptedCount() { return fcmAcceptedCount; }
+    public void setFcmAcceptedCount(int fcmAcceptedCount) { this.fcmAcceptedCount = fcmAcceptedCount; }
+
+    public int getFcmFailedCount() { return fcmFailedCount; }
+    public void setFcmFailedCount(int fcmFailedCount) { this.fcmFailedCount = fcmFailedCount; }
+
+    public List<NotificationAttempt> getNotificationAttempts() { return notificationAttempts; }
+    public void setNotificationAttempts(List<NotificationAttempt> notificationAttempts) {
+        this.notificationAttempts = notificationAttempts != null ? notificationAttempts : new ArrayList<>();
+    }
+
     public Instant getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+
     public Instant getUpdatedAt() { return updatedAt; }
+    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+
     public Instant getResolvedAt() { return resolvedAt; }
     public void setResolvedAt(Instant resolvedAt) { this.resolvedAt = resolvedAt; }
 }

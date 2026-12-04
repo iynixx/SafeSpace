@@ -1,4 +1,3 @@
-
 import * as Location from 'expo-location';
 
 // Structure of the GPS information returned to the SOS screen
@@ -34,9 +33,11 @@ export async function getCurrentGPSLocation(): Promise<GPSResult> {
       };
     }
 
-    // Step 2: Request foreground location permission
-    const permission =
-      await Location.requestForegroundPermissionsAsync();
+    // Step 2: Check existing foreground location permission before requesting
+    let permission = await Location.getForegroundPermissionsAsync();
+    if (!permission.granted) {
+      permission = await Location.requestForegroundPermissionsAsync();
+    }
 
     if (!permission.granted) {
       return {
