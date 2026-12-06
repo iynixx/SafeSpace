@@ -4,11 +4,12 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import {
+  fetchUserContactById,
+  ReporterContact,
   subscribeToAllAdminCases,
   updateCaseStatusInFirebase,
 } from '../../services/caseApiService';
@@ -20,6 +21,8 @@ interface AdminCasesTabProps {
   onCountChange?: (count: number) => void;
   onSelectCase?: (item: IncidentCase) => void;
 }
+
+type CaseWithUserId = IncidentCase & { userId?: string };
 
 const STATUS_FILTERS: Array<'All' | CaseStatus> = [
   'All',
@@ -35,31 +38,61 @@ export default function AdminCasesTab({
   onCountChange,
   onSelectCase,
 }: AdminCasesTabProps) {
-  const [adminCases, setAdminCases] = useState<IncidentCase[]>([]);
+  const [adminCases, setAdminCases] = useState<CaseWithUserId[]>([]);
   const [selectedFilter, setSelectedFilter] = useState<'All' | CaseStatus>('All');
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [updatingCaseId, setUpdatingCaseId] = useState<string | null>(null);
   const [openDropdownCaseId, setOpenDropdownCaseId] = useState<string | null>(null);
+  const [userContacts, setUserContacts] = useState<Record<string, ReporterContact>>({});
 
   useEffect(() => {
     const unsubscribe = subscribeToAllAdminCases((liveCases) => {
-      setAdminCases(liveCases);
-      onCountChange?.(liveCases.length);
+      const typedCases = liveCases as CaseWithUserId[];
+      setAdminCases(typedCases);
+      onCountChange?.(typedCases.length);
     });
     return () => unsubscribe();
   }, []);
 
-  const filteredCases = adminCases.filter((item) => {
-    const matchesStatus =
-      selectedFilter === 'All' || item.status === selectedFilter;
-    const query = searchQuery.trim().toLowerCase();
-    const matchesQuery =
-      !query ||
-      item.caseId.toLowerCase().includes(query) ||
-      item.category.toLowerCase().includes(query) ||
-      item.locationText.toLowerCase().includes(query);
-    return matchesStatus && matchesQuery;
-  });
+  // Look up user email & phoneNumber from Firestore `users` by userId
+  useEffect(() => {
+    const missingUserIds = Array.from(
+      new Set(
+        adminCases
+          .map((c) => c.userId)
+          .filter((id): id is string => Boolean(id))
+          .filter((id) => !userContacts[id])
+      )
+    );
+
+    if (missingUserIds.length === 0) return;
+
+    let cancelled = false;
+    Promise.all(
+      missingUserIds.map(async (uid) => {
+        const contact = await fetchUserContactById(uid);
+        return { uid, contact };
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      setUserContacts((prev) => {
+        const next = { ...prev };
+        for (const { uid, contact } of results) {
+          if (contact) {
+            next[uid] = contact;
+          }
+        }
+        return next;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [adminCases, userContacts]);
+
+  const filteredCases = adminCases.filter(
+    (item) => selectedFilter === 'All' || item.status === selectedFilter
+  );
 
   const getStatusBadgeStyle = (status: CaseStatus) => {
     switch (status) {
@@ -72,7 +105,7 @@ export default function AdminCasesTab({
     }
   };
 
-  const handleSelectCaseStatus = async (item: IncidentCase, nextStatus: CaseStatus) => {
+  const handleSelectCaseStatus = async (item: CaseWithUserId, nextStatus: CaseStatus) => {
     setOpenDropdownCaseId(null);
     if (item.status === nextStatus) return;
 
@@ -92,18 +125,9 @@ export default function AdminCasesTab({
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle}>Incident Cases ({filteredCases.length})</Text>
         <Text style={styles.pageSubtitle}>
-          Filter submitted dossiers, tap 'View Details & Evidence' to inspect attached evidence, and update review status.
+          Filter cases, tap View Details to inspect attached evidence, and update review status.
         </Text>
       </View>
-
-      {/* Search Input */}
-      <TextInput
-        style={styles.searchInput}
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        placeholder="Search by Case ID, category, or location..."
-        placeholderTextColor="#7A8B94"
-      />
 
       {/* Status Filter Tabs: All | Submitted | Under Review | Closed */}
       <View style={styles.filterRow}>
@@ -135,6 +159,7 @@ export default function AdminCasesTab({
       ) : (
         filteredCases.map((item) => {
           const badge = getStatusBadgeStyle(item.status);
+          const reporter = item.userId ? userContacts[item.userId] : undefined;
 
           return (
             <View key={item.caseId} style={styles.caseCard}>
@@ -154,6 +179,14 @@ export default function AdminCasesTab({
 
               <View style={styles.detailsBox}>
                 <Text style={styles.detailLine}>
+                  Reporter Email:{' '}
+                  <Text style={styles.bold}>{reporter?.email || 'Loading...'}</Text>
+                </Text>
+                <Text style={styles.detailLine}>
+                  Reporter Phone:{' '}
+                  <Text style={styles.bold}>{reporter?.phoneNumber || 'Loading...'}</Text>
+                </Text>
+                <Text style={styles.detailLine}>
                   Occurred: <Text style={styles.bold}>{item.occurredAt}</Text>
                 </Text>
                 <Text style={styles.detailLine}>
@@ -164,7 +197,7 @@ export default function AdminCasesTab({
                 </Text>
               </View>
 
-              {/* Only clicking 'View Details & Evidence →' opens the Pop-up Modal */}
+              {/* Only clicking 'View Details' opens the Pop-up Modal */}
               <View style={styles.cardFooterRow}>
                 <TouchableOpacity
                   activeOpacity={0.7}
@@ -174,7 +207,7 @@ export default function AdminCasesTab({
                   }}
                 >
                   <Text style={styles.viewDetailsLink}>
-                    View Details & Evidence →
+                    View Details
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -200,9 +233,6 @@ export default function AdminCasesTab({
                       ? 'Updating status...'
                       : item.status}
                   </Text>
-                  <Text style={styles.dropdownChevron}>
-                    {openDropdownCaseId === item.caseId ? '▲' : '▼'}
-                  </Text>
                 </Pressable>
 
                 {openDropdownCaseId === item.caseId && (
@@ -225,7 +255,7 @@ export default function AdminCasesTab({
                               isCurrent && styles.dropdownOptionTextActive,
                             ]}
                           >
-                            {isCurrent ? `✓ ${option}` : option}
+                            {option}
                           </Text>
                         </Pressable>
                       );
@@ -255,17 +285,6 @@ const styles = StyleSheet.create({
     color: '#4A5D68',
     marginTop: 4,
     lineHeight: 18,
-  },
-  searchInput: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CBD5D0',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: '#1D3442',
-    marginBottom: 12,
   },
   filterRow: {
     flexDirection: 'row',

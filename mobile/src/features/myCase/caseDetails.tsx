@@ -164,7 +164,7 @@ export default function CaseDetailModal({
                       }}
                     >
                       <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
-                        ▶ View
+                        View
                       </Text>
                     </Pressable>
                   )}
