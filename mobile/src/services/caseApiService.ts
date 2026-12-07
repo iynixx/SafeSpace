@@ -1,7 +1,6 @@
 import {
   collection,
   doc,
-  getDoc,
   onSnapshot,
   orderBy,
   query,
@@ -12,9 +11,9 @@ import {
 import { db } from './firebaseConfig';
 import { authService } from './authService';
 import { CaseStatus, IncidentCase } from '../features/report/types';
+import { API_BASE_URL } from './apiConfig';
 
 const CASES_COLLECTION = 'cases';
-const USERS_COLLECTION = 'users';
 
 export interface ReporterContact {
   email: string;
@@ -111,18 +110,38 @@ export async function updateCaseStatusInFirebase(
 }
 
 export async function fetchUserContactById(
-  userId: string
-): Promise<ReporterContact | null> {
-  if (!userId || userId === 'USR-ANONYMOUS') return null;
-  try {
-    const snap = await getDoc(doc(db, USERS_COLLECTION, userId));
-    if (!snap.exists()) return null;
-    const data = snap.data();
-    return {
-      email: data.email || 'Not provided',
-      phoneNumber: data.phoneNumber || 'Not provided',
-    };
-  } catch {
-    return null;
+  userId?: string
+): Promise<ReporterContact> {
+  if (!userId || userId === 'USR-ANONYMOUS') {
+    return { email: 'Not available', phoneNumber: 'Not available' };
   }
+
+  const token = authService.getCurrentUser()?.token;
+  if (!token) {
+    return { email: 'Not available', phoneNumber: 'Not available' };
+  }
+
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/auth/users/${encodeURIComponent(userId)}/contact`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (response.ok) {
+      const data = await response.json();
+      return {
+        email: data.email?.trim() || 'Not provided',
+        phoneNumber: data.phoneNumber?.trim() || 'Not provided',
+      };
+    }
+  } catch (error) {
+    console.warn('Failed to fetch user contact:', error);
+  }
+
+  return { email: 'Not available', phoneNumber: 'Not available' };
 }

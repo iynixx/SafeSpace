@@ -77,9 +77,7 @@ export default function AdminCasesTab({
       setUserContacts((prev) => {
         const next = { ...prev };
         for (const { uid, contact } of results) {
-          if (contact) {
-            next[uid] = contact;
-          }
+          next[uid] = contact;
         }
         return next;
       });
@@ -180,11 +178,15 @@ export default function AdminCasesTab({
               <View style={styles.detailsBox}>
                 <Text style={styles.detailLine}>
                   Reporter Email:{' '}
-                  <Text style={styles.bold}>{reporter?.email || 'Loading...'}</Text>
+                  <Text style={styles.bold}>
+                    {!item.userId ? 'Not available' : reporter?.email || 'Loading...'}
+                  </Text>
                 </Text>
                 <Text style={styles.detailLine}>
                   Reporter Phone:{' '}
-                  <Text style={styles.bold}>{reporter?.phoneNumber || 'Loading...'}</Text>
+                  <Text style={styles.bold}>
+                    {!item.userId ? 'Not available' : reporter?.phoneNumber || 'Loading...'}
+                  </Text>
                 </Text>
                 <Text style={styles.detailLine}>
                   Occurred: <Text style={styles.bold}>{item.occurredAt}</Text>
