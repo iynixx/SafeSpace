@@ -1,3 +1,4 @@
+
 {
   "expo": {
     "name": "SafeSpace",
@@ -31,6 +32,12 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-dev-client",
+        {
+          "launchMode": "launcher"
+        }
+      ],
       [
         "expo-splash-screen",
         {
