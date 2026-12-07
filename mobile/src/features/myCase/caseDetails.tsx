@@ -12,11 +12,14 @@ import {
 } from 'react-native';
 import { CASE_COLORS, myCaseStyles as styles } from '../../styles/MyCasestyles';
 import { CaseStatus, IncidentCase } from '../../features/report/types';
+import { ReporterContact } from '../../services/caseApiService';
 
 interface Props {
-  caseItem: IncidentCase | null;
+  caseItem: (IncidentCase & { userId?: string }) | null;
   onClose: () => void;
   showLifecycleProgress?: boolean;
+  showReporterContact?: boolean;
+  reporterContact?: ReporterContact;
 }
 
 const STATUS_STEPS: CaseStatus[] = ['Submitted', 'Under Review', 'Closed'];
@@ -33,6 +36,8 @@ export default function CaseDetailModal({
   caseItem,
   onClose,
   showLifecycleProgress = true,
+  showReporterContact = false,
+  reporterContact,
 }: Props) {
   if (!caseItem) return null;
 
@@ -73,7 +78,34 @@ export default function CaseDetailModal({
             contentContainerStyle={{ paddingBottom: 20 }}
             showsVerticalScrollIndicator
           >
-            <Text style={[styles.detailLabel, { marginTop: 0 }]}>Category</Text>
+            {showReporterContact && (
+              <>
+                <Text style={[styles.detailLabel, { marginTop: 0 }]}>
+                  Reporter Email
+                </Text>
+                <Text style={styles.detailValue}>
+                  {!caseItem.userId
+                    ? 'Not available'
+                    : reporterContact?.email || 'Loading...'}
+                </Text>
+
+                <Text style={styles.detailLabel}>Reporter Phone</Text>
+                <Text style={styles.detailValue}>
+                  {!caseItem.userId
+                    ? 'Not available'
+                    : reporterContact?.phoneNumber || 'Loading...'}
+                </Text>
+              </>
+            )}
+
+            <Text
+              style={[
+                styles.detailLabel,
+                !showReporterContact && { marginTop: 0 },
+              ]}
+            >
+              Category
+            </Text>
             <Text style={styles.detailValue}>{caseItem.category}</Text>
 
             <Text style={styles.detailLabel}>Incident Date & Time</Text>

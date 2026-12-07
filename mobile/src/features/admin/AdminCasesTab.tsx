@@ -19,7 +19,7 @@ import { CaseStatus, IncidentCase } from '../report/types';
 interface AdminCasesTabProps {
   officerName: string;
   onCountChange?: (count: number) => void;
-  onSelectCase?: (item: IncidentCase) => void;
+  onSelectCase?: (item: IncidentCase, reporter?: ReporterContact) => void;
 }
 
 type CaseWithUserId = IncidentCase & { userId?: string };
@@ -205,7 +205,7 @@ export default function AdminCasesTab({
                   activeOpacity={0.7}
                   onPress={() => {
                     setOpenDropdownCaseId(null);
-                    onSelectCase?.(item);
+                    onSelectCase?.(item, reporter);
                   }}
                 >
                   <Text style={styles.viewDetailsLink}>
