@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import {
   View,
@@ -15,6 +14,9 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Location from 'expo-location';
+import { AudioModule } from 'expo-audio';
+import { Camera } from 'expo-camera';
 import { authService } from '../../services/authService';
 import { registerFCMDevice } from '../../services/fcmService';
 
@@ -48,8 +50,7 @@ export default function LoginScreen() {
       return;
     }
 
-    // Register this phone's native FCM token.
-    // Notification registration runs separately so it does not block login.
+    // Register this phone's native FCM token
     void registerFCMDevice(result.data.token)
       .then((registration) => {
         if (!registration.success) {
@@ -65,10 +66,22 @@ export default function LoginScreen() {
         console.warn('[FCM] Registration error:', err);
       });
 
-    // Route based on role
+    // Request permissions based on role
     if (result.data.role === 'ROLE_ADMIN') {
-      router.replace('/sos');
+      try {
+        await Location.requestForegroundPermissionsAsync();
+      } catch {
+        // Ignore if dismissed
+      }
+      router.replace('/admin-dashboard');
     } else {
+      try {
+        await AudioModule.requestRecordingPermissionsAsync();
+        await Camera.requestCameraPermissionsAsync();
+        await Location.requestForegroundPermissionsAsync();
+      } catch {
+        // EvidenceScreen will verify permissions before starting recording
+      }
       router.replace('/');
     }
   };
@@ -345,41 +358,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     letterSpacing: 0.5,
-  },
-
-  /* Demo hint chips */
-  hintRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 20,
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-
-  hintLabel: {
-    fontSize: 12,
-    color: '#78909C',
-    marginRight: 4,
-  },
-
-  hintChip: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-  },
-
-  hintChipAdmin: {
-    backgroundColor: '#F0FDF4',
-    borderColor: '#BBF7D0',
-  },
-
-  hintChipText: {
-    fontSize: 12,
-    color: '#1E40AF',
-    fontWeight: '600',
   },
 
   /* Switch prompt */

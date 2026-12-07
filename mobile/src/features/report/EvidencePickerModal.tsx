@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import * as Crypto from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
@@ -17,7 +16,7 @@ import {
   View,
 } from 'react-native';
 import { reportStyles as styles } from '../../styles/reportStyles';
-import { loadLocalEvidenceVault } from '../evidence/evidenceApi';
+import { loadUserEvidenceFromCloud } from '../evidence/evidenceApi';
 import { EvidenceRecord } from '../evidence/evidenceTypes';
 import { EvidenceItem } from './types';
 
@@ -234,10 +233,11 @@ export default function EvidencePickerModal({
     let isMounted = true;
     setIsLoadingVault(true);
 
-    loadLocalEvidenceVault()
+    loadUserEvidenceFromCloud()
       .then((records) => {
         if (!isMounted) return;
-        setVaultItems(records.map(mapModule2RecordToEvidenceItem));
+        const draftRecords = records.filter((record) => !record.locked);
+        setVaultItems(draftRecords.map(mapModule2RecordToEvidenceItem));
       })
       .catch(() => {
         if (!isMounted) return;
@@ -465,8 +465,8 @@ export default function EvidencePickerModal({
               </Text>
 
               <Text style={styles.helperText}>
-                Choose saved recordings from My Activity or upload media from
-                your phone. Tap Preview to inspect a file.
+                Choose saved draft recordings from My Activity or upload media
+                from your phone. Tap Preview to inspect a file.
               </Text>
 
               <ScrollView style={styles.previewScroll}>
@@ -483,9 +483,9 @@ export default function EvidencePickerModal({
                   </View>
                 ) : vaultItems.length === 0 ? (
                   <Text style={styles.helperText}>
-                    No saved recordings found in My Activity yet. Record audio
-                    or video in the Evidence tab first, or attach a file from
-                    your phone below.
+                    No saved draft recordings found in My Activity yet. Record
+                    audio or video in the Evidence tab first, or attach a file
+                    from your phone below.
                   </Text>
                 ) : (
                   vaultItems.map((item) => {

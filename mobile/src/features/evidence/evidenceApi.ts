@@ -1,225 +1,200 @@
-
 import * as FileSystem from 'expo-file-system/legacy';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  query,
+  setDoc,
+  where,
+} from 'firebase/firestore';
+import { Platform } from 'react-native';
+import { db } from '../../services/firebaseConfig';
+import { authService } from '../../services/authService';
+import { submitIncidentCaseToFirebase } from '../../services/caseApiService';
 import { EvidenceRecord } from './evidenceTypes';
 
-const VAULT_DIR = `${FileSystem.documentDirectory}safespace_evidence/`;
-const VAULT_INDEX_URI = `${VAULT_DIR}vault_index.json`;
-
-// Cloudinary configuration for prototype testing.
-// Do not use public uploads for real sensitive evidence.
+const EVIDENCE_COLLECTION = 'evidence_activities';
 const CLOUDINARY_CLOUD_NAME = 'bk4yld2i';
 const CLOUDINARY_UPLOAD_PRESET = 'safespace_unsigned';
 
-export interface AdminDispatchResult {
-  synced: boolean;
-  message: string;
+function formatDuration(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function getCloudinaryUploadUrl(): string {
-  return `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/video/upload`;
-}
-
-function toBrowserPlayableVideoUrl(
-  secureUrl: string,
-  mediaType: 'audio' | 'video'
-): string {
+async function uploadEvidenceToCloudinary(record: EvidenceRecord): Promise<{
+  secureUrl: string;
+  deleteToken?: string;
+}> {
   if (
-    mediaType === 'video' &&
-    secureUrl.includes('/video/upload/') &&
-    !secureUrl.includes('/ac_aac')
+    record.storageUrl &&
+    (record.storageUrl.startsWith('http://') ||
+      record.storageUrl.startsWith('https://'))
   ) {
-    return secureUrl.replace(
+    return { secureUrl: record.storageUrl };
+  }
+
+  const uploadUrl = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`;
+  const mimeType = record.mediaType === 'video' ? 'video/mp4' : 'audio/m4a';
+  const ext = record.mediaType === 'video' ? 'mp4' : 'm4a';
+
+  let data: any = {};
+
+  if (Platform.OS === 'web') {
+    const response = await fetch(record.fileUri);
+    const blob = await response.blob();
+    const formData = new FormData();
+    formData.append('file', blob, `${record.id}.${ext}`);
+    formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+    formData.append('folder', 'safespace_evidence');
+
+    const res = await fetch(uploadUrl, { method: 'POST', body: formData });
+    data = await res.json();
+    if (!res.ok || !data.secure_url) {
+      throw new Error(data.error?.message || `Cloudinary error (${res.status})`);
+    }
+  } else {
+    const uploadResult = await FileSystem.uploadAsync(uploadUrl, record.fileUri, {
+      httpMethod: 'POST',
+      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+      fieldName: 'file',
+      mimeType,
+      parameters: {
+        upload_preset: CLOUDINARY_UPLOAD_PRESET,
+        folder: 'safespace_evidence',
+      },
+    });
+
+    data = JSON.parse(uploadResult.body || '{}');
+    if (
+      uploadResult.status < 200 ||
+      uploadResult.status >= 300 ||
+      !data.secure_url
+    ) {
+      throw new Error(
+        data.error?.message ||
+          `Cloudinary upload failed (HTTP ${uploadResult.status})`
+      );
+    }
+  }
+
+  let finalUrl: string = data.secure_url;
+  if (
+    record.mediaType === 'video' &&
+    finalUrl.includes('/video/upload/') &&
+    !finalUrl.includes('/vc_h264')
+  ) {
+    finalUrl = finalUrl.replace(
       '/video/upload/',
       '/video/upload/vc_h264,ac_aac/'
     );
   }
 
-  return secureUrl;
-}
-
-/**
- * Load evidence records from app-private local storage.
- */
-export async function loadLocalEvidenceVault(): Promise<EvidenceRecord[]> {
-  try {
-    const dirInfo = await FileSystem.getInfoAsync(VAULT_DIR);
-
-    if (!dirInfo.exists) {
-      await FileSystem.makeDirectoryAsync(VAULT_DIR, {
-        intermediates: true,
-      });
-      return [];
-    }
-
-    const indexInfo = await FileSystem.getInfoAsync(VAULT_INDEX_URI);
-
-    if (!indexInfo.exists) {
-      return [];
-    }
-
-    const rawJson = await FileSystem.readAsStringAsync(VAULT_INDEX_URI);
-    const parsed: unknown = JSON.parse(rawJson);
-
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
-    const validRecords: EvidenceRecord[] = [];
-
-    for (const item of parsed as EvidenceRecord[]) {
-      if (!item?.fileUri) continue;
-
-      const mediaInfo = await FileSystem.getInfoAsync(item.fileUri);
-
-      if (mediaInfo.exists) {
-        validRecords.push(item);
-      }
-    }
-
-    return validRecords.sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt)
-    );
-  } catch (error) {
-    console.warn('Unable to load local evidence vault:', error);
-    return [];
-  }
-}
-
-/**
- * Save evidence records to app-private local storage.
- */
-export async function saveLocalEvidenceVault(
-  records: EvidenceRecord[]
-): Promise<void> {
-  await FileSystem.makeDirectoryAsync(VAULT_DIR, {
-    intermediates: true,
-  });
-
-  await FileSystem.writeAsStringAsync(
-    VAULT_INDEX_URI,
-    JSON.stringify(records, null, 2)
-  );
-}
-
-/**
- * Upload evidence media to Cloudinary.
- *
- * This uploads the media file only.
- * It does NOT save metadata to Firestore or submit an incident case.
- */
-export async function saveEvidenceToCloud(
-  record: EvidenceRecord
-): Promise<EvidenceRecord> {
-  const extension = record.mediaType === 'audio' ? 'm4a' : 'mp4';
-  const fileName = `${record.id}.${extension}`;
-
-  const uploadResult = await FileSystem.uploadAsync(
-    getCloudinaryUploadUrl(),
-    record.fileUri,
-    {
-      httpMethod: 'POST',
-      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
-      fieldName: 'file',
-      mimeType:
-        record.mediaType === 'video' ? 'video/mp4' : 'audio/m4a',
-      parameters: {
-        upload_preset: CLOUDINARY_UPLOAD_PRESET,
-        folder: 'safespace_evidence',
-        public_id: record.id,
-      },
-    }
-  );
-
-  const data = JSON.parse(uploadResult.body || '{}');
-
-  if (
-    uploadResult.status < 200 ||
-    uploadResult.status >= 300 ||
-    !data.secure_url
-  ) {
-    throw new Error(
-      data.error?.message ||
-        `Cloudinary upload failed (HTTP ${uploadResult.status})`
-    );
-  }
-
-  const playableUrl = toBrowserPlayableVideoUrl(
-    data.secure_url,
-    record.mediaType
-  );
-
   return {
-    ...record,
-    storageUrl: playableUrl,
-    ...(data.public_id
-      ? { cloudinaryPublicId: data.public_id }
-      : {}),
-    ...(data.delete_token
-      ? { cloudinaryDeleteToken: data.delete_token }
-      : {}),
-    storagePath: `cloudinary/${CLOUDINARY_CLOUD_NAME}/safespace_evidence/${fileName}`,
-    adminSynced: false,
-    adminSyncNote: record.autoStopped
-      ? 'Recording locked locally. Admin backend integration is not yet implemented.'
-      : 'Media uploaded. Evidence metadata remains in local storage.',
+    secureUrl: finalUrl,
+    deleteToken: data.delete_token,
   };
 }
 
-/**
- * Compatibility function for existing screens.
- *
- * Until an authenticated evidence API is implemented,
- * this returns locally stored records.
- */
-export async function loadUserEvidenceFromCloud(): Promise<EvidenceRecord[]> {
-  return loadLocalEvidenceVault();
+export async function saveEvidenceToCloud(
+  record: EvidenceRecord
+): Promise<EvidenceRecord> {
+  const currentUser = authService.getCurrentUser();
+  const userId = currentUser?.userId || 'USR-ANONYMOUS';
+
+  const cloud = await uploadEvidenceToCloudinary(record);
+
+  let linkedCaseId = record.linkedCaseId;
+  if (record.autoStopped && !linkedCaseId) {
+    const suffix = record.id.replace(/^evi_/, '') || Date.now().toString().slice(-6);
+    linkedCaseId = `SS-2026-${suffix}`;
+  }
+
+  const enrichedRecord: EvidenceRecord = {
+    ...record,
+    userId,
+    storageUrl: cloud.secureUrl,
+    ...(cloud.deleteToken ? { cloudinaryDeleteToken: cloud.deleteToken } : {}),
+    ...(linkedCaseId ? { linkedCaseId } : {}),
+  };
+
+  await setDoc(
+    doc(db, EVIDENCE_COLLECTION, enrichedRecord.id),
+    enrichedRecord
+  );
+
+  // Auto-create case in Firestore `cases` using the same schema as manual cases
+  if (record.autoStopped && linkedCaseId) {
+    const mediaLabel =
+      record.mediaType === 'video' ? 'Video Recording' : 'Audio Recording';
+
+    await submitIncidentCaseToFirebase({
+      caseId: linkedCaseId,
+      category: 'Emergency Auto-Locked Evidence',
+      occurredAt: record.createdAt,
+      locationText: record.locationText || 'GPS Location Unavailable',
+      description: `Automatic 2-minute emergency ${record.mediaType} capture (${record.id}) locked read-only with SHA-256 integrity hash.`,
+      status: 'Submitted',
+      createdAt: record.createdAt,
+      updatedAt: record.createdAt,
+      userId,
+      attachments: [
+        {
+          id: record.id,
+          label: `${mediaLabel} (${record.id})`,
+          source: 'My Activity',
+          type: record.mediaType === 'video' ? 'video/mp4' : 'audio/m4a',
+          durationOrSize: `${formatDuration(record.durationSec)} • ${record.fileSizeLabel}`,
+          capturedAt: record.createdAt,
+          uri: cloud.secureUrl,
+          sha256: record.sha256Full,
+        },
+      ],
+    });
+  }
+
+  return enrichedRecord;
 }
 
-/**
- * Compatibility function for existing screens.
- *
- * Deletes Cloudinary media when a valid temporary delete token exists.
- * Local file and vault-index deletion must still be handled by the caller.
- */
+export async function loadUserEvidenceFromCloud(): Promise<EvidenceRecord[]> {
+  const currentUser = authService.getCurrentUser();
+  if (!currentUser?.userId) {
+    return [];
+  }
+
+  const q = query(
+    collection(db, EVIDENCE_COLLECTION),
+    where('userId', '==', currentUser.userId)
+  );
+
+  const snapshot = await getDocs(q);
+  const records = snapshot.docs.map((d) => d.data() as EvidenceRecord);
+  records.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  return records;
+}
+
 export async function deleteEvidenceFromCloud(
   record: EvidenceRecord
 ): Promise<void> {
   if (record.locked) {
-    throw new Error('Locked evidence cannot be deleted.');
+    throw new Error('Locked 2-minute evidence cannot be deleted.');
   }
 
-  if (!record.cloudinaryDeleteToken) {
-    return;
-  }
-
-  const formData = new FormData();
-  formData.append('token', record.cloudinaryDeleteToken);
-
-  const response = await fetch(
-    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/delete_by_token`,
-    {
-      method: 'POST',
-      body: formData,
+  if (record.cloudinaryDeleteToken) {
+    try {
+      const formData = new FormData();
+      formData.append('token', record.cloudinaryDeleteToken);
+      await fetch(
+        `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/delete_by_token`,
+        { method: 'POST', body: formData }
+      );
+    } catch {
+      // Ignore expired Cloudinary delete token
     }
-  );
-
-  if (!response.ok) {
-    throw new Error(
-      `Cloudinary deletion failed (HTTP ${response.status}).`
-    );
   }
-}
 
-/**
- * Placeholder until the authenticated Spring Boot evidence endpoint exists.
- * Never reports a successful dispatch when no endpoint is available.
- */
-export async function dispatchAutoLockedEvidenceToDatabase(
-  _record: EvidenceRecord
-): Promise<AdminDispatchResult> {
-  return {
-    synced: false,
-    message:
-      'Evidence is locked and saved locally. Admin Dashboard backend integration is pending.',
-  };
+  await deleteDoc(doc(db, EVIDENCE_COLLECTION, record.id));
 }

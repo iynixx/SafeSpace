@@ -9,6 +9,7 @@ import com.google.cloud.firestore.QuerySnapshot;
 import com.safespace.auth.dto.AuthResponse;
 import com.safespace.auth.dto.LoginRequest;
 import com.safespace.auth.dto.RegisterRequest;
+import com.safespace.auth.dto.UserContactResponse;
 import com.safespace.auth.model.UserAccount;
 import com.safespace.auth.model.UserRole;
 import com.safespace.config.FirebaseConfig;
@@ -223,6 +224,41 @@ public class AuthService {
             throw new RuntimeException("Interrupted while updating device FCM token", ex);
         } catch (ExecutionException ex) {
             throw new RuntimeException("Failed to update device FCM token", ex);
+        }
+    }
+
+    public UserContactResponse getUserContactById(String userId) {
+        Firestore db = firebaseConfig.requireFirestore();
+
+        try {
+            DocumentSnapshot doc = db.collection(USERS_COLLECTION).document(userId).get().get();
+            if (!doc.exists()) {
+                QuerySnapshot querySnap = db.collection(USERS_COLLECTION)
+                        .whereEqualTo("userId", userId)
+                        .limit(1)
+                        .get()
+                        .get();
+                if (querySnap.isEmpty()) {
+                    throw new NoSuchElementException("User account not found: " + userId);
+                }
+                doc = querySnap.getDocuments().get(0);
+            }
+
+            String email = doc.getString("email");
+            String phone = doc.getString("phoneNumber");
+            String fullName = doc.getString("fullName");
+
+            return new UserContactResponse(
+                doc.getString("userId") != null ? doc.getString("userId") : doc.getId(),
+                (email != null && !email.isBlank()) ? email : "Not provided",
+                (phone != null && !phone.isBlank()) ? phone : "Not provided",
+                (fullName != null && !fullName.isBlank()) ? fullName : "User"
+            );
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while fetching user contact", ex);
+        } catch (ExecutionException ex) {
+            throw new RuntimeException("Failed to fetch user contact from Firestore", ex);
         }
     }
 
