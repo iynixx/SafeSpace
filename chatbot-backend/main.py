@@ -1,6 +1,6 @@
 import os
 import traceback
-from typing import Literal, Optional
+from typing import List, Literal, Optional
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -27,9 +27,15 @@ client = genai.Client(
 )
 
 
+class HistoryMessage(BaseModel):
+    sender: Literal["user", "bot"]
+    text: str
+
+
 class TriageRequest(BaseModel):
     studentId: str = "USR-STUDENT-01"
     message: str
+    history: List[HistoryMessage] = []
 
 
 class TriageAssessmentSchema(BaseModel):
@@ -45,27 +51,34 @@ class TriageAssessmentSchema(BaseModel):
         "Other",
     ] = Field(..., description="Closest matching category for the SafeSpace Incident Report form")
     reportSummary: str = Field(..., description="Objective 1-2 sentence formal summary suitable for pre-filling an incident report")
-    botReply: str = Field(..., description="Empathetic, calm, concise 2-3 sentence first-responder reply")
+    botReply: str = Field(..., description="Empathetic, calm, concise 2-3 sentence first-responder reply in the same language as the student (English or Bahasa Malaysia)")
     actionType: Literal["COUNSELING_SUPPORT", "EVIDENCE_CAPTURE", "INCIDENT_REPORT", "SOS_EMERGENCY"]
     actionTitle: str
     actionDescription: str
     primaryButtonLabel: str
     targetRoute: Optional[str] = Field(default=None, description="Must be '/sos', '/evidence', '/reports', or null")
-    helplineNumber: Optional[str] = Field(default=None, description="Phone number like '999' or '03-76272929', or null")
+    helplineNumber: Optional[str] = Field(default=None, description="Primary phone number like '999' or '03-76272929', or null")
+    whatsappButtonLabel: Optional[str] = Field(default=None, description="Optional WhatsApp support button label (e.g. MIASA 24/7 WhatsApp for Level 2), or null")
+    whatsappNumber: Optional[str] = Field(default=None, description="International digits-only WhatsApp number like '60397656088', or null")
+    secondaryButtonLabel: Optional[str] = Field(default=None, description="Optional third button label (e.g. USM Unit Kaunseling call in Level 2), or null")
+    secondaryHelplineNumber: Optional[str] = Field(default=None, description="Optional secondary phone number like '04-6535836', or null")
 
 
 SYSTEM_PROMPT = """
 You are SafeSpace's 24/7 confidential campus safety first responder for university students in Malaysia (USM).
-Analyze the student's message and classify urgency from 1 to 5:
-- Level 5 (CRITICAL THREAT): Immediate physical danger, weapons, assault, trapped, or self-harm/suicide -> actionType="SOS_EMERGENCY", targetRoute="/sos", helplineNumber="999".
-- Level 4 (HIGH RISK): Being followed/stalked, active threats, coercion, unsafe walking alone -> actionType="SOS_EMERGENCY", targetRoute="/sos", helplineNumber=null.
-- Level 3 (MODERATE RISK): Bullying, cyberbullying, verbal harassment, blackmail needing proof -> actionType="EVIDENCE_CAPTURE", targetRoute="/evidence", helplineNumber=null.
-- Level 2 (EMOTIONAL DISTRESS): Anxiety, stress, panic, loneliness without physical threat -> actionType="COUNSELING_SUPPORT", targetRoute=null, helplineNumber="03-76272929".
-- Level 1 (LOW RISK): General safety questions or guidance -> actionType="INCIDENT_REPORT", targetRoute="/reports", helplineNumber=null.
+Consider the recent conversation history (if provided) so follow-up details build on prior context accurately.
+Detect whether the student is writing in English or Bahasa Malaysia, and write `botReply`, `actionTitle`, `actionDescription`, `primaryButtonLabel`, `whatsappButtonLabel`, and `secondaryButtonLabel` in that same language (keeping `riskLabel`, `reportCategory`, `actionType`, and `targetRoute` in the required schema format).
 
-Also map reportCategory to the closest match among:
+Classify urgency from 1 to 5:
+- Level 5 (CRITICAL THREAT): Immediate physical danger, weapons, assault, trapped, or self-harm/suicide -> actionType="SOS_EMERGENCY", targetRoute="/sos", helplineNumber="999", whatsappButtonLabel=null, whatsappNumber=null, secondaryButtonLabel=null, secondaryHelplineNumber=null.
+- Level 4 (HIGH RISK): Being followed/stalked, active threats, coercion, unsafe walking alone -> actionType="SOS_EMERGENCY", targetRoute="/sos", helplineNumber=null, whatsappButtonLabel=null, whatsappNumber=null, secondaryButtonLabel=null, secondaryHelplineNumber=null.
+- Level 3 (MODERATE RISK): Bullying, cyberbullying, verbal harassment, blackmail needing proof -> actionType="EVIDENCE_CAPTURE", targetRoute="/evidence", helplineNumber=null, whatsappButtonLabel=null, whatsappNumber=null, secondaryButtonLabel=null, secondaryHelplineNumber=null.
+- Level 2 (EMOTIONAL DISTRESS): Anxiety, stress, panic, loneliness without physical threat -> actionType="COUNSELING_SUPPORT", targetRoute=null, helplineNumber="03-76272929" (1st button: Befrienders KL 24/7 Call), whatsappNumber="60397656088" (2nd button: MIASA 24/7 WhatsApp), secondaryHelplineNumber="04-6535836" (3rd button: USM Unit Kaunseling Call), and set localized labels for all three buttons.
+- Level 1 (LOW RISK): General safety questions or guidance -> actionType="COUNSELING_SUPPORT", actionTitle="General Guidance", actionDescription="Continue chatting for campus safety information.", primaryButtonLabel="Continue Chat", targetRoute=null, helplineNumber=null, whatsappButtonLabel=null, whatsappNumber=null, secondaryButtonLabel=null, secondaryHelplineNumber=null.
+
+Also map `reportCategory` to the closest match among:
 "Verbal Harassment", "Cyberbullying", "Physical Intimidation", "Stalking / Following", "Property Tampering", or "Other",
-and write a concise, objective reportSummary (1-2 sentences) describing what happened for an incident dossier.
+and write a concise, objective `reportSummary` (1-2 sentences in English) summarizing the full situation across the conversation for an incident dossier.
 Respond warmly, clearly, and without judgment.
 """
 
@@ -82,12 +95,25 @@ async def triage_message(payload: TriageRequest):
     if not payload.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty")
 
+    recent_turns = payload.history[-6:]
+    if recent_turns:
+        formatted_history = "\n".join(
+            f"{'Student' if item.sender == 'user' else 'Responder'}: {item.text}"
+            for item in recent_turns
+        )
+        prompt_contents = (
+            f"Recent conversation context:\n{formatted_history}\n\n"
+            f"Latest student message:\n{payload.message}"
+        )
+    else:
+        prompt_contents = payload.message
+
     last_error = None
     for model_name in CANDIDATE_MODELS:
         try:
             response = client.models.generate_content(
                 model=model_name,
-                contents=payload.message,
+                contents=prompt_contents,
                 config=types.GenerateContentConfig(
                     system_instruction=SYSTEM_PROMPT,
                     response_mime_type="application/json",

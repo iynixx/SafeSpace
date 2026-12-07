@@ -1,9 +1,18 @@
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
-import { TriageAssessment } from './chatbotTypes';
+import { ChatMessage, TriageAssessment } from './chatbotTypes';
 import { analyzeUserMessage } from './triageEngine';
 
-const HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
-const CHATBOT_API_BASE_URL = 'http://localhost:8000/api/chatbot';
+function getBackendBaseUrl(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.hostname) {
+    return `http://${window.location.hostname}:8000/api/chatbot`;
+  }
+  const debuggerHost = Constants.expoConfig?.hostUri;
+  const lanIp = debuggerHost ? debuggerHost.split(':')[0] : '10.0.2.2';
+  return `http://${lanIp}:8000/api/chatbot`;
+}
+
+const CHATBOT_API_BASE_URL = getBackendBaseUrl();
 
 export interface TriageResponse {
   assessment: TriageAssessment;
@@ -12,16 +21,29 @@ export interface TriageResponse {
 
 export async function evaluateDistressMessage(
   message: string,
-  studentId: string = 'USR-STUDENT-01'
+  studentId: string = 'USR-STUDENT-01',
+  recentMessages: ChatMessage[] = []
 ): Promise<TriageResponse> {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 15000);
 
+    const historyPayload = recentMessages
+      .filter((msg) => !msg.id.startsWith('welcome-'))
+      .slice(-6)
+      .map((msg) => ({
+        sender: msg.sender,
+        text: msg.text,
+      }));
+
     const response = await fetch(`${CHATBOT_API_BASE_URL}/triage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ studentId, message }),
+      body: JSON.stringify({
+        studentId,
+        message,
+        history: historyPayload,
+      }),
       signal: controller.signal,
     });
 

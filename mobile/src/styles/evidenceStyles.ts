@@ -108,28 +108,11 @@ export const evidenceStyles = StyleSheet.create({
   disabledOpacity: {
     opacity: 0.45,
   },
-  permissionRow: {
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    backgroundColor: '#F7F9F7',
-    borderRadius: 6,
-    marginBottom: 14,
-  },
-  permissionLabel: {
-    fontSize: 13,
-    color: '#1D3442',
-  },
-  permissionGrantedText: {
-    fontWeight: '700',
-    color: '#267D78',
-  },
-  permissionDeniedText: {
-    fontWeight: '700',
-    color: '#B33A45',
-  },
   cameraContainer: {
-    height: 220,
-    borderRadius: 10,
+    width: 230,
+    height: 300,
+    alignSelf: 'center',
+    borderRadius: 12,
     overflow: 'hidden',
     backgroundColor: '#1D3442',
     marginBottom: 14,
@@ -140,16 +123,20 @@ export const evidenceStyles = StyleSheet.create({
   cameraOverlayTag: {
     position: 'absolute',
     top: 10,
-    left: 10,
+    left: 8,
+    right: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: 'rgba(29, 52, 66, 0.78)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
     borderRadius: 6,
   },
   cameraOverlayText: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
+    textAlign: 'center',
   },
   timerBox: {
     alignItems: 'center',
@@ -168,14 +155,6 @@ export const evidenceStyles = StyleSheet.create({
     fontSize: 13,
     color: '#4A5D68',
     marginTop: 4,
-  },
-  foregroundNotice: {
-    fontSize: 12,
-    color: '#267D78',
-    fontWeight: '600',
-    marginTop: 6,
-    textAlign: 'center',
-    paddingHorizontal: 8,
   },
   startButton: {
     backgroundColor: '#267D78',
@@ -201,17 +180,6 @@ export const evidenceStyles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
-  },
-  simButton: {
-    backgroundColor: '#BC8734',
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  simButtonText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '600',
   },
   emptyVaultCard: {
     backgroundColor: '#FFFFFF',
@@ -310,7 +278,8 @@ export const evidenceStyles = StyleSheet.create({
     paddingBottom: 32,
   },
   videoPlaybackBox: {
-    height: 210,
+    width: '100%',
+    height: 300,
     borderRadius: 12,
     overflow: 'hidden',
     backgroundColor: '#000000',

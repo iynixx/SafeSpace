@@ -4,6 +4,7 @@ import com.safespace.auth.dto.AuthResponse;
 import com.safespace.auth.dto.FcmTokenRequest;
 import com.safespace.auth.dto.LoginRequest;
 import com.safespace.auth.dto.RegisterRequest;
+import com.safespace.auth.dto.UserContactResponse;
 import com.safespace.auth.service.AuthService;
 import com.safespace.config.AuthenticatedUser;
 import jakarta.validation.Valid;
@@ -52,4 +53,9 @@ public class AuthController {
             "message", "Device FCM token registered successfully."
         ));
     }
+
+    @GetMapping("/users/{userId}/contact")
+    public ResponseEntity<UserContactResponse> getUserContact(@PathVariable String userId) {
+        return ResponseEntity.ok(authService.getUserContactById(userId));
+    }    
 }
