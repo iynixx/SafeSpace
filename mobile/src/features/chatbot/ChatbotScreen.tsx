@@ -454,7 +454,7 @@ export default function ChatbotScreen() {
                         >
                           <Text style={styles.secondaryActionBtnText}>
                             {msg.assessment.whatsappButtonLabel ||
-                              '💬 WhatsApp MIASA 24/7 (03-97656088)'}
+                              'WhatsApp MIASA 24/7 (03-97656088)'}
                           </Text>
                         </Pressable>
 
@@ -469,7 +469,7 @@ export default function ChatbotScreen() {
                         >
                           <Text style={styles.secondaryActionBtnText}>
                             {msg.assessment.secondaryButtonLabel ||
-                              '🏫 Call USM Unit Kaunseling (04-6535836)'}
+                              'Call USM Unit Kaunseling (04-6535836)'}
                           </Text>
                         </Pressable>
                       </>
@@ -483,7 +483,7 @@ export default function ChatbotScreen() {
                         accessibilityRole="button"
                       >
                         <Text style={styles.secondaryActionBtnText}>
-                          📋 Draft Pre-Filled Incident Report ({msg.assessment.reportCategory || 'Report'})
+                          Draft Pre-Filled Incident Report ({msg.assessment.reportCategory || 'Report'})
                         </Text>
                       </Pressable>
                     )}
@@ -494,7 +494,7 @@ export default function ChatbotScreen() {
                         onPress={() => void handleDirectCall(msg.assessment!.helplineNumber!)}
                         accessibilityRole="button"
                       >
-                        <Text style={styles.secondaryCallBtnText}>📞 Dial 999 Immediately</Text>
+                        <Text style={styles.secondaryCallBtnText}>Dial 999 Immediately</Text>
                       </Pressable>
                     )}
                   </View>
