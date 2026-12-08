@@ -26,11 +26,19 @@ import {
 } from '../../services/sosApiService';
 import { emergencySessionStore } from '../../services/emergencySessionStore';
 import { authService, UserRole, UserSession } from '../../services/authService';
+import {
+  sosAudioService,
+  type AlarmStateSnapshot,
+} from '../../services/sosAudioService';
 import { useRouter } from 'expo-router';
 import EscapeModeView from './EscapeModeView';
 import HideRescueModeView from './HideRescueModeView';
 import SafeDirectoryView from './SafeDirectoryView';
 import TrustedContactsView from './TrustedContactsView';
+import {
+  EmergencyAutoRecorder,
+  type EmergencyAutoRecorderHandle,
+} from './EmergencyAutoRecorder';
 import SecurityAdminDashboard from '../admin/SecurityAdminDashboard';
 
 type EmergencyMode = 'escape' | 'hide' | null;
@@ -85,8 +93,18 @@ export default function SOSScreen() {
   // Expandable sections
   const [showGPSDetails, setShowGPSDetails] = useState(false);
 
+  const [alarmState, setAlarmState] = useState<AlarmStateSnapshot>(
+    sosAudioService.getAlarmSnapshot()
+  );
+
   const requestId = useRef(0);
   const loadingLocationRef = useRef(false);
+  const autoRecorderRef = useRef<EmergencyAutoRecorderHandle | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = sosAudioService.subscribeAlarmState(setAlarmState);
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     void verifyBackend();
@@ -106,6 +124,15 @@ export default function SOSScreen() {
           setIncidentStatus(res.data.status);
           if (res.data.status === 'ACKNOWLEDGED' && res.data.acknowledgedBy) {
             setAlertNotice(`✓ Alert acknowledged by ${res.data.acknowledgedBy}`);
+          } else if (
+            res.data.status === 'RESOLVED' ||
+            res.data.status === 'CANCELLED'
+          ) {
+            sosAudioService.stopAlarm();
+            await autoRecorderRef.current?.stopCapture();
+            emergencySessionStore.clearSession();
+            setIncidentId(null);
+            setAlertNotice('SOS incident resolved.');
           }
         }
       }
@@ -247,6 +274,9 @@ export default function SOSScreen() {
   };
 
   const stopSOSSession = async () => {
+    sosAudioService.stopAlarm();
+    await autoRecorderRef.current?.stopCapture();
+
     if (incidentId) {
       const activeId = incidentId;
       setAlertNotice('Resolving emergency session on backend...');
@@ -303,6 +333,7 @@ export default function SOSScreen() {
         <Pressable
           style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
           onPress={() => {
+            sosAudioService.stopAlarm();
             authService.logout();
             router.replace('/login' as any);
           }}
@@ -342,26 +373,18 @@ export default function SOSScreen() {
       <View style={styles.sosCard}>
         {!sosActive ? (
           <>
-            <Text style={styles.sectionTitle}>Emergency SOS</Text>
+            <Text style={styles.sectionTitle}>Trusted Contacts & Safe Zones</Text>
             <Text style={styles.description}>
-              Press once to initiate an immediate emergency alert. GPS coordinates will be acquired concurrently.
+              No SOS emergency is currently active. Trigger SOS directly from the main red SOS button on Home (with a 3-second cancellation countdown).
             </Text>
 
             <Pressable
-              style={[styles.activateButton, isActivating && styles.disabledButton]}
-              onPress={handleActivateSOS}
-              disabled={isActivating}
+              style={[styles.locationButton, { marginTop: 6 }]}
+              onPress={() => router.replace('/')}
               accessibilityRole="button"
-              accessibilityLabel="Activate SOS"
+              accessibilityLabel="Return Home for SOS Button"
             >
-              {isActivating ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <>
-                  <Text style={styles.activateButtonText}>ACTIVATE SOS</Text>
-                  <Text style={styles.activateButtonSubtext}>Instant emergency alert</Text>
-                </>
-              )}
+              <Text style={styles.locationButtonText}>← Return Home for SOS Button</Text>
             </Pressable>
           </>
         ) : (
@@ -401,12 +424,103 @@ export default function SOSScreen() {
               )}
             </View>
 
+            {/* SOS Alarm Indicator & Mute/Restart Control */}
+            <View
+              style={{
+                backgroundColor:
+                  alarmState.status === 'playing'
+                    ? '#FEF2F2'
+                    : alarmState.status === 'interrupted' || alarmState.status === 'error'
+                    ? '#FFFBEB'
+                    : '#F1F5F9',
+                borderRadius: 10,
+                padding: 10,
+                marginTop: 10,
+                borderWidth: 1,
+                borderColor:
+                  alarmState.status === 'playing'
+                    ? '#FECACA'
+                    : alarmState.status === 'interrupted' || alarmState.status === 'error'
+                    ? '#FDE68A'
+                    : '#CBD5E1',
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: '700',
+                  color:
+                    alarmState.status === 'playing'
+                      ? '#B91C1C'
+                      : alarmState.status === 'interrupted' || alarmState.status === 'error'
+                      ? '#92400E'
+                      : '#334155',
+                }}
+              >
+                {alarmState.status === 'playing'
+                  ? `🔊 Alarm Sounding (Volume ${alarmState.volumePercent}%)`
+                  : alarmState.status === 'muted'
+                  ? '🔇 Alarm Silenced (SOS remains active)'
+                  : alarmState.status === 'interrupted'
+                  ? '⚠️ Alarm Interrupted by Device Audio Focus'
+                  : alarmState.status === 'error'
+                  ? '⚠️ Alarm Audio Unavailable'
+                  : 'Alarm Idle'}
+              </Text>
+              {alarmState.message && (
+                <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
+                  {alarmState.message}
+                </Text>
+              )}
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                {alarmState.status === 'playing' ? (
+                  <Pressable
+                    style={{
+                      flex: 1,
+                      backgroundColor: '#1E293B',
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                    }}
+                    onPress={() => sosAudioService.muteAlarm()}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
+                      Silence Alarm Only
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    style={{
+                      flex: 1,
+                      backgroundColor: '#B54545',
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                    }}
+                    onPress={() => void sosAudioService.startAlarm()}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>
+                      Sound Emergency Alarm
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
+
             <Text style={styles.activeHint}>
               Choose Escape or Hide & Rescue below.
             </Text>
           </View>
         )}
       </View>
+
+      {/* Automatic Emergency Video/Audio Evidence Capture */}
+      <EmergencyAutoRecorder
+        ref={autoRecorderRef}
+        active={sosActive}
+        incidentId={incidentId}
+        location={location}
+      />
 
       {/* Always-Accessible Emergency Calling */}
       <View style={styles.callSection}>

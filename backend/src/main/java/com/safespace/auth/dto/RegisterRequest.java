@@ -15,6 +15,8 @@ public class RegisterRequest {
 
     private String fullName;
     private String phoneNumber;
+    private Boolean privacyConsentAccepted;
+    private String privacyPolicyVersion;
 
     public RegisterRequest() {}
 
@@ -36,4 +38,14 @@ public class RegisterRequest {
 
     public String getPhoneNumber() { return phoneNumber; }
     public void setPhoneNumber(String phoneNumber) { this.phoneNumber = phoneNumber; }
+
+    public Boolean getPrivacyConsentAccepted() { return privacyConsentAccepted; }
+    public void setPrivacyConsentAccepted(Boolean privacyConsentAccepted) {
+        this.privacyConsentAccepted = privacyConsentAccepted;
+    }
+
+    public String getPrivacyPolicyVersion() { return privacyPolicyVersion; }
+    public void setPrivacyPolicyVersion(String privacyPolicyVersion) {
+        this.privacyPolicyVersion = privacyPolicyVersion;
+    }
 }

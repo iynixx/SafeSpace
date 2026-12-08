@@ -29,6 +29,7 @@ public class SOSIncident {
     private Instant createdAt;
     private Instant updatedAt;
     private Instant resolvedAt;
+    private List<String> evidenceIds = new ArrayList<>();
 
     public SOSIncident() {}
 
@@ -107,4 +108,9 @@ public class SOSIncident {
 
     public Instant getResolvedAt() { return resolvedAt; }
     public void setResolvedAt(Instant resolvedAt) { this.resolvedAt = resolvedAt; }
+
+    public List<String> getEvidenceIds() { return evidenceIds; }
+    public void setEvidenceIds(List<String> evidenceIds) {
+        this.evidenceIds = evidenceIds != null ? evidenceIds : new ArrayList<>();
+    }
 }

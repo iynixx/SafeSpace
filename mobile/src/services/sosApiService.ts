@@ -40,6 +40,9 @@ export interface SOSIncidentDetail {
   acknowledgedBy?: string;
   acknowledgedAt?: string;
   createdAt: string;
+  updatedAt?: string;
+  resolvedAt?: string;
+  evidenceIds?: string[];
 }
 
 export interface BackendHealthResponse {
@@ -506,6 +509,34 @@ export async function getIncidentDetailApi(
     return {
       success: false,
       error: err.message || 'Failed to fetch incident',
+    };
+  }
+}
+
+export async function attachSOSEvidenceApi(
+  incidentId: string,
+  evidenceId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/sos/${encodeURIComponent(incidentId)}/evidence`,
+      {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({ evidenceId }),
+      }
+    );
+
+    if (!response.ok) {
+      const msg = await parseErrorMessage(response, `HTTP ${response.status}`);
+      return { success: false, error: msg };
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err.message || 'Failed to link evidence to SOS incident',
     };
   }
 }

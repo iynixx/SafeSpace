@@ -21,6 +21,7 @@ import {
   SubmittedReceipt,
 } from '../features/report/types';
 import { submitIncidentCaseToFirebase } from '../services/caseApiService';
+import { ensureLocationServicesEnabledAndroid } from '../services/locationService';
 
 function getLiveDateTime() {
   const now = new Date();
@@ -126,6 +127,15 @@ export default function ReportsScreen() {
       if (status !== 'granted') {
         setValidationErrors([
           'Location permission was denied. Please enter the incident location manually.',
+        ]);
+        setShowValidationModal(true);
+        return;
+      }
+
+      const servicesEnabled = await ensureLocationServicesEnabledAndroid(false);
+      if (!servicesEnabled) {
+        setValidationErrors([
+          'Location services are turned off. Please enable GPS to fetch your current location.',
         ]);
         setShowValidationModal(true);
         return;

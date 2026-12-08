@@ -6,6 +6,7 @@ import com.google.api.core.ApiFutures;
 import com.google.cloud.firestore.*;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.safespace.auth.dto.LoginRequest;
+import com.safespace.auth.dto.RegisterRequest;
 import com.safespace.auth.model.UserRole;
 import com.safespace.auth.service.AuthService;
 import com.safespace.config.AuthenticatedUser;
@@ -412,6 +413,147 @@ class SOSLifecycleAndOwnershipTest {
             eq(validContact),
             eq(recipientToken)
         );
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void authService_registerRequiresPrivacyConsent_andPersistsPdpaMetadata()
+            throws Exception {
+
+        AuthService authService = new AuthService(
+            firebaseConfig,
+            passwordEncoder,
+            jwtService
+        );
+
+        RegisterRequest rejected = new RegisterRequest(
+            "newstudent@usm.my",
+            "secret123",
+            "New Student",
+            "0123456789"
+        );
+        rejected.setPrivacyConsentAccepted(false);
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> authService.register(rejected)
+        );
+
+        CollectionReference usersCol = mock(CollectionReference.class);
+        Query emailQuery = mock(Query.class);
+        Query limitedQuery = mock(Query.class);
+        QuerySnapshot emptyQuerySnap = mock(QuerySnapshot.class);
+        DocumentReference newUserDoc = mock(DocumentReference.class);
+
+        when(firestore.collection("users")).thenReturn(usersCol);
+        when(usersCol.whereEqualTo("email", "newstudent@usm.my")).thenReturn(emailQuery);
+        when(emailQuery.limit(1)).thenReturn(limitedQuery);
+        when(limitedQuery.get()).thenReturn(ApiFutures.immediateFuture(emptyQuerySnap));
+        when(emptyQuerySnap.isEmpty()).thenReturn(true);
+        when(usersCol.document(anyString())).thenReturn(newUserDoc);
+        when(newUserDoc.set(anyMap())).thenReturn(
+            ApiFutures.immediateFuture(mock(WriteResult.class))
+        );
+
+        RegisterRequest accepted = new RegisterRequest(
+            "newstudent@usm.my",
+            "secret123",
+            "New Student",
+            "0123456789"
+        );
+        accepted.setPrivacyConsentAccepted(true);
+        accepted.setPrivacyPolicyVersion("MY-PDPA-2026-v1");
+
+        var authRes = authService.register(accepted);
+
+        assertTrue(authRes.isPresent());
+        assertNotNull(authRes.get().getToken());
+        verify(newUserDoc).set(argThat((Map<String, Object> doc) ->
+            Boolean.TRUE.equals(doc.get("privacyConsentAccepted"))
+                && "MY-PDPA-2026-v1".equals(doc.get("privacyPolicyVersion"))
+                && doc.get("privacyConsentAcceptedAt") != null
+        ));
+    }
+
+    @Test
+    void getIncident_allowsAcceptedTrustedContact_andScrubsDispatchMetadata()
+            throws Exception {
+
+        CollectionReference col = mock(CollectionReference.class);
+        DocumentReference docRef = mock(DocumentReference.class);
+        DocumentSnapshot snap = mock(DocumentSnapshot.class);
+
+        when(firestore.collection("sos_incidents")).thenReturn(col);
+        when(col.document("SOS-TC-1")).thenReturn(docRef);
+        when(docRef.get()).thenReturn(ApiFutures.immediateFuture(snap));
+
+        when(snap.exists()).thenReturn(true);
+        when(snap.getString("incidentId")).thenReturn("SOS-TC-1");
+        when(snap.getString("studentId")).thenReturn("USR-OWNER");
+        when(snap.getString("status")).thenReturn("DISPATCHED");
+        when(snap.getString("mode")).thenReturn("ESCAPE");
+        when(snap.getDouble("latitude")).thenReturn(5.355);
+        when(snap.getDouble("longitude")).thenReturn(100.302);
+        when(snap.getString("dispatchNotes")).thenReturn("Internal officer note");
+
+        when(contactService.isAcceptedTrustedContact("USR-OWNER", "USR-CONTACT"))
+            .thenReturn(true);
+
+        AuthenticatedUser trustedContactUser = new AuthenticatedUser(
+            "USR-CONTACT",
+            "contact@usm.my",
+            "Trusted Friend",
+            UserRole.ROLE_STUDENT
+        );
+
+        Optional<SOSIncident> result =
+            sosIncidentService.getIncident("SOS-TC-1", trustedContactUser);
+
+        assertTrue(result.isPresent());
+        assertEquals(5.355, result.get().getLatitude());
+        assertEquals(100.302, result.get().getLongitude());
+        assertNull(result.get().getDispatchNotes());
+        assertTrue(result.get().getNotificationAttempts().isEmpty());
+    }
+
+    @Test
+    void trustedContactService_isAcceptedTrustedContact_requiresAcceptedAndConsent()
+            throws Exception {
+
+        TrustedContactService realContactService =
+            new TrustedContactService(firebaseConfig);
+
+        CollectionReference col = mock(CollectionReference.class);
+        Query studentQuery = mock(Query.class);
+        QuerySnapshot querySnap = mock(QuerySnapshot.class);
+        QueryDocumentSnapshot pendingDoc = mock(QueryDocumentSnapshot.class);
+        QueryDocumentSnapshot acceptedDoc = mock(QueryDocumentSnapshot.class);
+
+        when(firestore.collection("trusted_contacts")).thenReturn(col);
+        when(col.whereEqualTo("studentId", "USR-OWNER")).thenReturn(studentQuery);
+        when(studentQuery.get()).thenReturn(ApiFutures.immediateFuture(querySnap));
+
+        when(pendingDoc.getString("contactId")).thenReturn("CTC-P");
+        when(pendingDoc.getString("studentId")).thenReturn("USR-OWNER");
+        when(pendingDoc.getString("name")).thenReturn("Pending");
+        when(pendingDoc.getString("phoneNumber")).thenReturn("0123456789");
+        when(pendingDoc.getBoolean("consentGranted")).thenReturn(true);
+        when(pendingDoc.getString("recipientUserId")).thenReturn("USR-PENDING");
+        when(pendingDoc.getString("invitationStatus")).thenReturn("PENDING");
+
+        when(acceptedDoc.getString("contactId")).thenReturn("CTC-A");
+        when(acceptedDoc.getString("studentId")).thenReturn("USR-OWNER");
+        when(acceptedDoc.getString("name")).thenReturn("Accepted");
+        when(acceptedDoc.getString("phoneNumber")).thenReturn("0198765432");
+        when(acceptedDoc.getBoolean("consentGranted")).thenReturn(true);
+        when(acceptedDoc.getString("recipientUserId")).thenReturn("USR-ACCEPTED");
+        when(acceptedDoc.getString("invitationStatus")).thenReturn("ACCEPTED");
+
+        when(querySnap.getDocuments()).thenReturn(List.of(pendingDoc, acceptedDoc));
+
+        assertTrue(realContactService.isAcceptedTrustedContact("USR-OWNER", "USR-ACCEPTED"));
+        assertFalse(realContactService.isAcceptedTrustedContact("USR-OWNER", "USR-PENDING"));
+        assertFalse(realContactService.isAcceptedTrustedContact("USR-OWNER", "USR-RANDOM"));
     }
 
     @Test

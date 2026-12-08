@@ -4,6 +4,7 @@ package com.safespace.sos.service;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.DocumentSnapshot;
+import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.QuerySnapshot;
 import com.safespace.config.AuthenticatedUser;
@@ -539,11 +540,22 @@ public class SOSIncidentService {
 
             SOSIncident incident = fromDocument(doc);
 
-            if (!authUser.isAdmin()
-                    && !authUser.getUserId().equals(incident.getStudentId())) {
+            boolean isOwner = authUser.getUserId().equals(incident.getStudentId());
+            boolean isAcceptedContact = !authUser.isAdmin() && !isOwner
+                    && contactService.isAcceptedTrustedContact(
+                            incident.getStudentId(),
+                            authUser.getUserId()
+                    );
+
+            if (!authUser.isAdmin() && !isOwner && !isAcceptedContact) {
                 throw new AccessDeniedException(
                         "You do not have permission to view this SOS incident."
                 );
+            }
+
+            if (isAcceptedContact) {
+                incident.setNotificationAttempts(new ArrayList<>());
+                incident.setDispatchNotes(null);
             }
 
             return Optional.of(incident);
@@ -560,6 +572,59 @@ public class SOSIncidentService {
                     "Failed to fetch incident from Firestore",
                     ex
             );
+        }
+    }
+
+    /**
+     * Associates an emergency evidence record ID with an SOS incident owned by the caller.
+     */
+    public SOSResponse attachEvidence(
+            String incidentId,
+            AuthenticatedUser authUser,
+            String evidenceId) {
+
+        if (evidenceId == null || evidenceId.isBlank()) {
+            throw new IllegalArgumentException("Evidence ID is required.");
+        }
+
+        Firestore db = firebaseConfig.requireFirestore();
+
+        try {
+            DocumentReference docRef = db.collection(INCIDENTS_COLLECTION).document(incidentId);
+            DocumentSnapshot doc = docRef.get().get();
+
+            if (!doc.exists()) {
+                throw new NoSuchElementException("SOS incident not found: " + incidentId);
+            }
+
+            SOSIncident incident = fromDocument(doc);
+            if (!authUser.isAdmin() && !authUser.getUserId().equals(incident.getStudentId())) {
+                throw new AccessDeniedException(
+                        "You do not have permission to attach evidence to this SOS incident."
+                );
+            }
+
+            String cleanEvidenceId = evidenceId.trim();
+            Map<String, Object> updates = new HashMap<>();
+            updates.put("evidenceIds", FieldValue.arrayUnion(cleanEvidenceId));
+            updates.put("updatedAt", Timestamp.now());
+            docRef.update(updates).get();
+
+            return new SOSResponse(
+                    incident.getIncidentId(),
+                    incident.getStudentId(),
+                    incident.getStatus(),
+                    incident.getMode(),
+                    incident.getLatitude() != null && incident.getLongitude() != null,
+                    incident.getCreatedAt(),
+                    "Emergency evidence linked to SOS incident."
+            );
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while attaching evidence to SOS incident.", ex);
+        } catch (ExecutionException ex) {
+            rethrowWrappedCause(ex);
+            throw new RuntimeException("Failed to attach evidence to SOS incident.", ex);
         }
     }
 
@@ -948,6 +1013,17 @@ public class SOSIncidentService {
         incident.setResolvedAt(
                 fromTimestamp(doc.getTimestamp("resolvedAt"))
         );
+
+        Object evidenceRaw = doc.get("evidenceIds");
+        if (evidenceRaw instanceof List<?> evidenceList) {
+            List<String> parsedEvidenceIds = new ArrayList<>();
+            for (Object item : evidenceList) {
+                if (item instanceof String str && !str.isBlank()) {
+                    parsedEvidenceIds.add(str);
+                }
+            }
+            incident.setEvidenceIds(parsedEvidenceIds);
+        }
 
         Object attemptsRaw = doc.get("notificationAttempts");
 

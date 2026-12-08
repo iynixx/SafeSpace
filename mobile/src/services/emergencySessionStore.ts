@@ -7,6 +7,7 @@ export interface ActiveSessionData {
   alertNotice: string | null;
   selectedMode: 'escape' | 'hide' | null;
   location: GPSCoordinates | null;
+  linkedEvidenceIds: string[];
 }
 
 class EmergencySessionStore {
@@ -16,10 +17,14 @@ class EmergencySessionStore {
     alertNotice: null,
     selectedMode: null,
     location: null,
+    linkedEvidenceIds: [],
   };
 
   getState(): ActiveSessionData {
-    return { ...this.state };
+    return {
+      ...this.state,
+      linkedEvidenceIds: [...this.state.linkedEvidenceIds],
+    };
   }
 
   setSession(
@@ -35,7 +40,14 @@ class EmergencySessionStore {
       alertNotice: notice,
       selectedMode: mode,
       location,
+      linkedEvidenceIds: [],
     };
+  }
+
+  addLinkedEvidenceId(evidenceId: string) {
+    if (!this.state.linkedEvidenceIds.includes(evidenceId)) {
+      this.state.linkedEvidenceIds = [...this.state.linkedEvidenceIds, evidenceId];
+    }
   }
 
   updateLocation(location: GPSCoordinates) {
@@ -53,6 +65,7 @@ class EmergencySessionStore {
       alertNotice: null,
       selectedMode: null,
       location: null,
+      linkedEvidenceIds: [],
     };
   }
 

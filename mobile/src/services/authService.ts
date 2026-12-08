@@ -61,7 +61,8 @@ class AuthService {
     email: string,
     password: string,
     fullName?: string,
-    phoneNumber?: string
+    phoneNumber?: string,
+    privacyConsent?: { accepted: boolean; policyVersion?: string }
   ): Promise<{ success: boolean; data?: UserSession; error?: string }> {
     const cleanEmail = email.trim().toLowerCase();
     const cleanPassword = password.trim();
@@ -78,6 +79,9 @@ class AuthService {
           password: cleanPassword,
           fullName: fullName?.trim() || 'User',
           phoneNumber: phoneNumber?.trim() || '',
+          privacyConsentAccepted: Boolean(privacyConsent?.accepted),
+          privacyPolicyVersion:
+            privacyConsent?.policyVersion || 'MY-PDPA-2026-v1',
         }),
         signal: controller.signal,
       });

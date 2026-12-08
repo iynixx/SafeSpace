@@ -1,7 +1,9 @@
 
-import React, { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import React, { useCallback, useEffect } from 'react';
+import { Stack, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
+import { authService } from '../services/authService';
+import { notificationNavigationService } from '../services/notificationNavigationService';
 
 // Configure how notifications appear while SafeSpace is open.
 Notifications.setNotificationHandler({
@@ -14,7 +16,58 @@ Notifications.setNotificationHandler({
 });
 
 export default function RootLayout() {
+  const router = useRouter();
+  const lastNotificationResponse = Notifications.useLastNotificationResponse();
+
+  const handleNotificationTapResponse = useCallback(
+    (response: Notifications.NotificationResponse | null | undefined) => {
+      if (!response) return;
+      if (!notificationNavigationService.markResponseHandled(response)) {
+        return;
+      }
+
+      const notificationData = response.notification.request.content.data;
+      console.log('[FCM] Notification tapped:', notificationData);
+
+      const alertPayload =
+        notificationNavigationService.extractSOSAlertFromData(notificationData);
+      if (!alertPayload) {
+        return;
+      }
+
+      const session = authService.getCurrentUser();
+      if (!session || !session.token) {
+        notificationNavigationService.setPendingAlert(alertPayload);
+        router.replace('/login' as any);
+        return;
+      }
+
+      router.push({
+        pathname: '/sos-alert' as any,
+        params: { incidentId: alertPayload.incidentId },
+      });
+    },
+    [router]
+  );
+
   useEffect(() => {
+    // Handle cold-start notification tap when app was completely closed.
+    if (lastNotificationResponse) {
+      handleNotificationTapResponse(lastNotificationResponse);
+    }
+  }, [lastNotificationResponse, handleNotificationTapResponse]);
+
+  useEffect(() => {
+    void Notifications.getLastNotificationResponseAsync()
+      .then((initialResponse) => {
+        if (initialResponse) {
+          handleNotificationTapResponse(initialResponse);
+        }
+      })
+      .catch(() => {
+        // Ignore on unsupported web environments.
+      });
+
     // Listen for notifications received while the app is running.
     const notificationSubscription =
       Notifications.addNotificationReceivedListener((notification) => {
@@ -24,16 +77,10 @@ export default function RootLayout() {
         );
       });
 
-    // Listen when the user taps a notification.
+    // Listen when the user taps a notification (foreground or background).
     const responseSubscription =
       Notifications.addNotificationResponseReceivedListener((response) => {
-        const notificationData =
-          response.notification.request.content.data;
-
-        console.log(
-          '[FCM] Notification tapped:',
-          notificationData
-        );
+        handleNotificationTapResponse(response);
       });
 
     // Clean up listeners when the layout unmounts.
@@ -41,7 +88,7 @@ export default function RootLayout() {
       notificationSubscription.remove();
       responseSubscription.remove();
     };
-  }, []);
+  }, [handleNotificationTapResponse]);
 
   return (
     <Stack
@@ -90,6 +137,14 @@ export default function RootLayout() {
         name="sos"
         options={{
           title: 'SOS & Emergency',
+        }}
+      />
+
+      {/* Trusted Contact SOS Alert Details */}
+      <Stack.Screen
+        name="sos-alert"
+        options={{
+          title: 'Emergency SOS Alert',
         }}
       />
 
