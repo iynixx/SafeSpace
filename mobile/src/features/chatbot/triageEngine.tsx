@@ -93,7 +93,7 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
       actionDescription: isBM
         ? 'Aktifkan laluan GPS SOS untuk memaklumkan Keselamatan Kampus dan kenalan dipercayai, atau dail 999 segera.'
         : 'Activate live GPS SOS routing to notify Campus Security and trusted contacts, or dial 999 immediately.',
-      primaryButtonLabel: isBM ? '🚨 Buka SOS & Laluan Kecemasan' : '🚨 Open SOS & Emergency Routing',
+      primaryButtonLabel: isBM ? 'Buka SOS & Laluan Kecemasan' : 'Open SOS & Emergency Routing',
       targetRoute: '/sos',
       helplineNumber: '999',
     };
@@ -116,7 +116,7 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
       actionDescription: isBM
         ? 'Gunakan Mod Kecemasan SOS untuk ke zon selamat terdekat atau maklumkan kenalan dipercayai.'
         : 'Use SOS Escape Mode to navigate to the nearest safe haven or alert your trusted contacts.',
-      primaryButtonLabel: isBM ? '🛡️ Pergi ke Laluan Selamat SOS' : '🛡️ Go to SOS Safe Routing',
+      primaryButtonLabel: isBM ? 'Pergi ke Laluan Selamat SOS' : 'Go to SOS Safe Routing',
       targetRoute: '/sos',
     };
   }
@@ -138,7 +138,7 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
       actionDescription: isBM
         ? 'Rakam audio/video kalis gangguan atau simpan bukti untuk laporan rasmi universiti.'
         : 'Record tamper-evident audio/video or compile screenshots into a formal Digital Record.',
-      primaryButtonLabel: isBM ? '🎙️ Rakam Bukti Kalis Gangguan' : '🎙️ Capture Tamper-Proof Evidence',
+      primaryButtonLabel: isBM ? 'Rakam Bukti Kalis Gangguan' : 'Capture Tamper-Proof Evidence',
       targetRoute: '/evidence',
     };
   }
@@ -163,16 +163,16 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
         ? 'Hubungi talian bantuan 24/7, mesej WhatsApp MIASA, atau hubungi Unit Kaunseling USM.'
         : 'Call a 24/7 helpline, text MIASA on WhatsApp, or contact USM Unit Kaunseling.',
       primaryButtonLabel: isBM
-        ? '📞 Befrienders KL 24/7 (03-76272929)'
-        : '📞 Call Befrienders KL 24/7 (03-76272929)',
+        ? 'Befrienders KL 24/7 (03-76272929)'
+        : 'Call Befrienders KL 24/7 (03-76272929)',
       helplineNumber: '03-76272929',
       whatsappButtonLabel: isBM
-        ? '💬 WhatsApp MIASA 24/7 (03-97656088)'
-        : '💬 WhatsApp MIASA 24/7 (03-97656088)',
+        ? 'WhatsApp MIASA 24/7 (03-97656088)'
+        : 'WhatsApp MIASA 24/7 (03-97656088)',
       whatsappNumber: '60397656088',
       secondaryButtonLabel: isBM
-        ? '🏫 Unit Kaunseling USM (04-6535836)'
-        : '🏫 Call USM Unit Kaunseling (04-6535836)',
+        ? 'Unit Kaunseling USM (04-6535836)'
+        : 'Call USM Unit Kaunseling (04-6535836)',
       secondaryHelplineNumber: '04-6535836',
     };
   }
@@ -193,6 +193,6 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
     actionDescription: isBM
       ? 'Jika anda ingin merekodkan aduan, anda boleh membuka modul Pelaporan Insiden pada bila-bila masa.'
       : 'If you wish to log a concern or review your submitted cases, you can open the Incident Reporting module anytime.',
-    primaryButtonLabel: isBM ? '📋 Buka Borang Laporan Pra-Isi' : '📋 Open Pre-Filled Incident Report',
+    primaryButtonLabel: isBM ? 'Buka Borang Laporan Pra-Isi' : 'Open Pre-Filled Incident Report',
   };
 }
