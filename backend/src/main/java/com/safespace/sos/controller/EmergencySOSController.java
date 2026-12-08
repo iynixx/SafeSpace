@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/sos")
@@ -95,5 +96,16 @@ public class EmergencySOSController {
         return sosIncidentService.getIncident(incidentId, authUser)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/{incidentId}/evidence")
+    public ResponseEntity<SOSResponse> attachEvidence(
+            @PathVariable String incidentId,
+            @RequestBody Map<String, String> payload,
+            Authentication authentication) {
+        AuthenticatedUser authUser = (AuthenticatedUser) authentication.getPrincipal();
+        String evidenceId = payload != null ? payload.get("evidenceId") : null;
+        SOSResponse response = sosIncidentService.attachEvidence(incidentId, authUser, evidenceId);
+        return ResponseEntity.ok(response);
     }
 }

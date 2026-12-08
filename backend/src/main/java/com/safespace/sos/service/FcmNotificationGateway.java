@@ -37,8 +37,7 @@ public class FcmNotificationGateway {
                 .setNotification(Notification.builder()
                         .setTitle("SafeSpace Emergency SOS Alert")
                         .setBody(
-                                "Emergency alert triggered by user "
-                                        + incident.getStudentId()
+                                "A trusted contact has triggered an emergency SOS. Tap to view protected details."
                         )
                         .build())
                 .setAndroidConfig(AndroidConfig.builder()
@@ -46,28 +45,7 @@ public class FcmNotificationGateway {
                         .build())
                 .putData("type", "SOS_ALERT")
                 .putData("incidentId", incident.getIncidentId())
-                .putData("studentId", incident.getStudentId())
-                .putData(
-                        "mode",
-                        incident.getMode() != null
-                                ? incident.getMode().name()
-                                : "NONE"
-                )
                 .putData("contactId", contact.getContactId());
-
-        if (incident.getLatitude() != null
-                && incident.getLongitude() != null) {
-
-            builder.putData(
-                    "latitude",
-                    String.valueOf(incident.getLatitude())
-            );
-
-            builder.putData(
-                    "longitude",
-                    String.valueOf(incident.getLongitude())
-            );
-        }
 
         return FirebaseMessaging.getInstance().send(builder.build());
     }

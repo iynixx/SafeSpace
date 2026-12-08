@@ -19,6 +19,11 @@ import { AudioModule } from 'expo-audio';
 import { Camera } from 'expo-camera';
 import { authService } from '../../services/authService';
 import { registerFCMDevice } from '../../services/fcmService';
+import {
+  ensureLocationServicesEnabledAndroid,
+  resetLoginLocationPromptState,
+} from '../../services/locationService';
+import { notificationNavigationService } from '../../services/notificationNavigationService';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -67,22 +72,45 @@ export default function LoginScreen() {
       });
 
     // Request permissions based on role
+    const pendingSOS = notificationNavigationService.consumePendingAlert();
+    resetLoginLocationPromptState();
+
     if (result.data.role === 'ROLE_ADMIN') {
       try {
-        await Location.requestForegroundPermissionsAsync();
+        const locPerm = await Location.requestForegroundPermissionsAsync();
+        if (locPerm.granted) {
+          await ensureLocationServicesEnabledAndroid(false);
+        }
       } catch {
         // Ignore if dismissed
       }
-      router.replace('/admin-dashboard');
+      if (pendingSOS) {
+        router.replace({
+          pathname: '/sos-alert' as any,
+          params: { incidentId: pendingSOS.incidentId },
+        });
+      } else {
+        router.replace('/admin-dashboard');
+      }
     } else {
       try {
         await AudioModule.requestRecordingPermissionsAsync();
         await Camera.requestCameraPermissionsAsync();
-        await Location.requestForegroundPermissionsAsync();
+        const locPerm = await Location.requestForegroundPermissionsAsync();
+        if (locPerm.granted) {
+          await ensureLocationServicesEnabledAndroid(false);
+        }
       } catch {
         // EvidenceScreen will verify permissions before starting recording
       }
-      router.replace('/');
+      if (pendingSOS) {
+        router.replace({
+          pathname: '/sos-alert' as any,
+          params: { incidentId: pendingSOS.incidentId },
+        });
+      } else {
+        router.replace('/');
+      }
     }
   };
 

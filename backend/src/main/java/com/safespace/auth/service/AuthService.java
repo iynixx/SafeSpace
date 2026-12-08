@@ -150,6 +150,12 @@ public class AuthService {
     }
 
     public Optional<AuthResponse> register(RegisterRequest request) {
+        if (!Boolean.TRUE.equals(request.getPrivacyConsentAccepted())) {
+            throw new IllegalArgumentException(
+                    "You must accept the SafeSpace Privacy Notice before registering."
+            );
+        }
+
         Firestore db = firebaseConfig.requireFirestore();
         String cleanEmail = request.getEmail().toLowerCase().trim();
 
@@ -169,6 +175,11 @@ public class AuthService {
                     ? request.getFullName().trim() : "User";
             String phoneNumber = request.getPhoneNumber() != null ? request.getPhoneNumber().trim() : "";
 
+            String policyVersion = request.getPrivacyPolicyVersion() != null
+                    && !request.getPrivacyPolicyVersion().trim().isEmpty()
+                    ? request.getPrivacyPolicyVersion().trim()
+                    : "MY-PDPA-2026-v1";
+
             Map<String, Object> docData = new HashMap<>();
             docData.put("userId", userId);
             docData.put("email", cleanEmail);
@@ -176,6 +187,9 @@ public class AuthService {
             docData.put("fullName", fullName);
             docData.put("phoneNumber", phoneNumber);
             docData.put("role", UserRole.ROLE_STUDENT.name());
+            docData.put("privacyConsentAccepted", true);
+            docData.put("privacyPolicyVersion", policyVersion);
+            docData.put("privacyConsentAcceptedAt", Timestamp.now());
             docData.put("createdAt", Timestamp.now());
 
             db.collection(USERS_COLLECTION).document(userId).set(docData).get();

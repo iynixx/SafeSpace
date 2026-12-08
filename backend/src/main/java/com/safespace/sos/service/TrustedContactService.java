@@ -603,4 +603,22 @@ public class TrustedContactService {
                 "Relationship must be one of: Family, Roommate, Friend, Lecturer, Guardian, Other."
         );
     }
+
+    /**
+     * Checks whether {@code recipientUserId} is an accepted trusted contact with granted consent
+     * for {@code studentId}.
+     */
+    public boolean isAcceptedTrustedContact(String studentId, String recipientUserId) {
+        if (studentId == null || studentId.isBlank()
+                || recipientUserId == null || recipientUserId.isBlank()) {
+            return false;
+        }
+
+        return getContactsForStudent(studentId).stream()
+                .anyMatch(c ->
+                        recipientUserId.equals(c.getRecipientUserId())
+                                && "ACCEPTED".equalsIgnoreCase(c.getInvitationStatus())
+                                && c.isConsentGranted()
+                );
+    }
 }

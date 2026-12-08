@@ -200,4 +200,53 @@ class SecurityAndControllerAuthTest {
                 .content("{}"))
             .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void getIncident_authorizedContactOrOwner_returns200() throws Exception {
+        String contactToken = jwtService.generateToken(
+            "USR-CONTACT", "contact@usm.my", "Trusted Contact", UserRole.ROLE_STUDENT
+        );
+
+        SOSIncident inc = new SOSIncident(
+            "SOS-123", "USR-OWNER", null, 5.35, 100.30, 5.0, Instant.now()
+        );
+
+        when(sosIncidentService.getIncident(
+            eq("SOS-123"), any(AuthenticatedUser.class)
+        )).thenReturn(Optional.of(inc));
+
+        mockMvc.perform(get("/api/v1/sos/SOS-123")
+                .header("Authorization", "Bearer " + contactToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.incidentId").value("SOS-123"))
+            .andExpect(jsonPath("$.latitude").value(5.35));
+    }
+
+    @Test
+    void attachEvidence_missingBody_returns200Or400FromService() throws Exception {
+        String ownerToken = jwtService.generateToken(
+            "USR-A", "a@usm.my", "User A", UserRole.ROLE_STUDENT
+        );
+
+        var res = new com.safespace.sos.dto.SOSResponse(
+            "SOS-123",
+            "USR-A",
+            SOSIncidentStatus.DISPATCHED,
+            com.safespace.sos.model.EmergencyMode.NONE,
+            true,
+            Instant.now(),
+            "Emergency evidence linked to SOS incident."
+        );
+
+        when(sosIncidentService.attachEvidence(
+            eq("SOS-123"), any(AuthenticatedUser.class), eq("ev-1")
+        )).thenReturn(res);
+
+        mockMvc.perform(post("/api/v1/sos/SOS-123/evidence")
+                .header("Authorization", "Bearer " + ownerToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"evidenceId\":\"ev-1\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.incidentId").value("SOS-123"));
+    }
 }

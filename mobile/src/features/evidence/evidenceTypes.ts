@@ -27,4 +27,6 @@ export interface EvidenceRecord {
   cloudinaryDeleteToken?: string;
   locationText?: string;
   linkedCaseId?: string;
+  sosIncidentId?: string;
+  captureSource?: 'MANUAL' | 'SOS_AUTO';
 }

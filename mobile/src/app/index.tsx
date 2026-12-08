@@ -1,6 +1,8 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   View,
   Text,
   Pressable,
@@ -10,11 +12,16 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 
 import { styles } from '../styles/homeStyles';
 import { authService, UserSession } from '../services/authService';
 import { requestAppPermissionsOnce } from '../services/permissionsService';
+import { activateSOSApi } from '../services/sosApiService';
+import { emergencySessionStore } from '../services/emergencySessionStore';
+import { sosAudioService } from '../services/sosAudioService';
+
+const COUNTDOWN_SECONDS = 3;
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -22,6 +29,22 @@ export default function HomeScreen() {
   const [currentUser, setCurrentUser] = useState<UserSession | null>(
     authService.getCurrentUser()
   );
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [isDispatching, setIsDispatching] = useState(false);
+  const [hasActiveSOS, setHasActiveSOS] = useState(
+    emergencySessionStore.hasActiveSession()
+  );
+
+  const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const countdownRemainingRef = useRef<number>(0);
+
+  const clearCountdownTimer = useCallback(() => {
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+    countdownRemainingRef.current = 0;
+  }, []);
 
   // Auth gate: redirect to login if no session exists
   useEffect(() => {
@@ -37,7 +60,88 @@ export default function HomeScreen() {
     if (user.role !== 'ROLE_ADMIN') {
       void requestAppPermissionsOnce();
     }
-  }, []);
+
+    return () => {
+      clearCountdownTimer();
+      sosAudioService.stopCountdownBeep();
+    };
+  }, [clearCountdownTimer]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setHasActiveSOS(emergencySessionStore.hasActiveSession());
+    }, [])
+  );
+
+  const cancelCountdown = useCallback(() => {
+    clearCountdownTimer();
+    sosAudioService.stopCountdownBeep();
+    setCountdown(null);
+  }, [clearCountdownTimer]);
+
+  const dispatchSOSAfterCountdown = useCallback(async () => {
+    const user = authService.getCurrentUser();
+    if (!user || !user.token) {
+      sosAudioService.stopAlarm();
+      router.replace('/login' as any);
+      return;
+    }
+
+    setIsDispatching(true);
+    // Start gradual alarm concurrently; never block SOS API dispatch.
+    void sosAudioService.startAlarm();
+
+    try {
+      const response = await activateSOSApi(user.userId, 'NONE', null);
+
+      if (response.success && response.data) {
+        emergencySessionStore.setSession(
+          response.data.incidentId,
+          response.data.status,
+          response.data.message,
+          null,
+          null
+        );
+        setHasActiveSOS(true);
+        router.push('/sos');
+      } else {
+        Alert.alert(
+          'Emergency Dispatch Issue',
+          response.error ||
+            'Could not reach SafeSpace server. You can open Emergency Tools to call 999 directly.',
+          [
+            {
+              text: 'Silence & Dismiss',
+              style: 'cancel',
+              onPress: () => sosAudioService.stopAlarm(),
+            },
+            {
+              text: 'Open Emergency Screen',
+              onPress: () => router.push('/sos'),
+            },
+          ]
+        );
+      }
+    } catch {
+      Alert.alert(
+        'Network Error',
+        'Unable to reach SafeSpace server. Use Emergency Call (999) immediately.',
+        [
+          {
+            text: 'Silence & Dismiss',
+            style: 'cancel',
+            onPress: () => sosAudioService.stopAlarm(),
+          },
+          {
+            text: 'Open Emergency Screen',
+            onPress: () => router.push('/sos'),
+          },
+        ]
+      );
+    } finally {
+      setIsDispatching(false);
+    }
+  }, [router]);
 
   const handleSOSPress = () => {
     const user = authService.getCurrentUser();
@@ -47,15 +151,50 @@ export default function HomeScreen() {
       return;
     }
 
-    router.push('/sos');
+    if (isDispatching) {
+      return;
+    }
+
+    if (emergencySessionStore.hasActiveSession()) {
+      router.push('/sos');
+      return;
+    }
+
+    if (countdown !== null) {
+      cancelCountdown();
+      return;
+    }
+
+    countdownRemainingRef.current = COUNTDOWN_SECONDS;
+    setCountdown(COUNTDOWN_SECONDS);
+    void sosAudioService.playCountdownBeep();
+
+    countdownTimerRef.current = setInterval(() => {
+      const next = countdownRemainingRef.current - 1;
+      countdownRemainingRef.current = next;
+
+      if (next <= 0) {
+        clearCountdownTimer();
+        setCountdown(null);
+        sosAudioService.stopCountdownBeep();
+        void dispatchSOSAfterCountdown();
+        return;
+      }
+
+      setCountdown(next);
+      void sosAudioService.playCountdownBeep();
+    }, 1000);
   };
 
   const handleSignOut = () => {
+    cancelCountdown();
+    sosAudioService.stopAlarm();
     authService.logout();
     router.replace('/login' as any);
   };
 
   const modules: { name: string; path: Href }[] = [
+    { name: 'Trusted Contacts & Safe Zones', path: '/sos' },
     { name: 'Record Evidence', path: '/evidence' },
     { name: 'Chat Support', path: '/chatbot' },
     { name: 'Report Incident', path: '/reports' },
@@ -186,13 +325,53 @@ export default function HomeScreen() {
 
         {/* Module 1: SOS & Emergency Routing */}
         <Pressable
-          style={styles.sos}
+          style={[
+            styles.sos,
+            countdown !== null && styles.sosCountdown,
+            hasActiveSOS && countdown === null && styles.sosActiveCircle,
+          ]}
           onPress={handleSOSPress}
+          disabled={isDispatching}
+          accessibilityRole="button"
+          accessibilityLabel={
+            countdown !== null
+              ? `SOS activating in ${countdown} seconds. Tap to cancel.`
+              : hasActiveSOS
+              ? 'View Active SOS Session'
+              : 'Activate Emergency SOS'
+          }
         >
-          <Text style={styles.sosText}>
-            SOS
-          </Text>
+          {isDispatching ? (
+            <ActivityIndicator color="#FFFFFF" size="large" />
+          ) : countdown !== null ? (
+            <>
+              <Text style={styles.sosText}>{countdown}</Text>
+              <Text style={styles.sosSubText}>TAP TO CANCEL</Text>
+            </>
+          ) : hasActiveSOS ? (
+            <>
+              <Text style={[styles.sosText, { fontSize: 19 }]}>ACTIVE</Text>
+              <Text style={styles.sosSubText}>OPEN SOS</Text>
+            </>
+          ) : (
+            <Text style={styles.sosText}>SOS</Text>
+          )}
         </Pressable>
+
+        {countdown !== null && (
+          <>
+            <Text style={styles.countdownHint}>
+              Activating SOS in {countdown}s — tap SOS or Cancel to abort
+            </Text>
+            <Pressable
+              style={styles.cancelCountdownBtn}
+              onPress={cancelCountdown}
+              accessibilityRole="button"
+            >
+              <Text style={styles.cancelCountdownText}>Cancel SOS Countdown</Text>
+            </Pressable>
+          </>
+        )}
 
         {/* Module Section Heading */}
         <Text style={styles.heading}>

@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
 
 // Structure of the GPS information returned to the SOS screen
 export type GPSCoordinates = {
@@ -19,21 +20,50 @@ export type GPSResult =
       message: string;
     };
 
+let loginLocationPrompted = false;
+
+export function resetLoginLocationPromptState(): void {
+  loginLocationPrompted = false;
+}
+
+/**
+ * Checks whether system location services (GPS) are turned on.
+ * On Android, if permission is granted but the system location toggle is off,
+ * invokes Google Play Services' native one-tap "Turn on location" dialog.
+ */
+export async function ensureLocationServicesEnabledAndroid(
+  skipIfPromptedAtLogin = false
+): Promise<boolean> {
+  try {
+    const alreadyEnabled = await Location.hasServicesEnabledAsync();
+    if (alreadyEnabled) {
+      return true;
+    }
+
+    if (Platform.OS !== 'android') {
+      return false;
+    }
+
+    if (skipIfPromptedAtLogin && loginLocationPrompted) {
+      return false;
+    }
+
+    loginLocationPrompted = true;
+    await Location.enableNetworkProviderAsync();
+    return await Location.hasServicesEnabledAsync();
+  } catch {
+    try {
+      return await Location.hasServicesEnabledAsync();
+    } catch {
+      return false;
+    }
+  }
+}
+
 // Request location permission and retrieve the current location
 export async function getCurrentGPSLocation(): Promise<GPSResult> {
   try {
-    // Step 1: Check whether location services are enabled
-    const servicesEnabled = await Location.hasServicesEnabledAsync();
-
-    if (!servicesEnabled) {
-      return {
-        success: false,
-        message:
-          'Location services are disabled. Please turn on GPS in your device settings.',
-      };
-    }
-
-    // Step 2: Check existing foreground location permission before requesting
+    // Step 1: Check existing foreground location permission before requesting
     let permission = await Location.getForegroundPermissionsAsync();
     if (!permission.granted) {
       permission = await Location.requestForegroundPermissionsAsync();
@@ -44,6 +74,17 @@ export async function getCurrentGPSLocation(): Promise<GPSResult> {
         success: false,
         message:
           'Location permission was denied. Please allow location access in your device settings.',
+      };
+    }
+
+    // Step 2: Check whether location services are enabled, prompting Android's native turn-on dialog if off
+    const servicesEnabled = await ensureLocationServicesEnabledAndroid(false);
+
+    if (!servicesEnabled) {
+      return {
+        success: false,
+        message:
+          'Location services are disabled. Please tap Turn On when prompted or enable GPS in device settings.',
       };
     }
 
