@@ -68,7 +68,7 @@ export default function CasesScreen() {
         <View style={styles.pageTitleContainer}>
           <Text style={styles.pageTitle}>My Submitted Cases</Text>
           <Text style={styles.pageSubtitle}>
-            View your submitted incident dossiers and track their review progress.
+            View your submitted incident cases and track their review progress.
           </Text>
         </View>
 

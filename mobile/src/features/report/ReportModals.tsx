@@ -73,7 +73,7 @@ export function ConfirmDossierModal({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onEdit}>
       <View style={styles.modalOverlay}>
         <View style={styles.modalCard}>
-          <Text style={styles.sectionHeading}>Confirm Dossier Submission</Text>
+          <Text style={styles.sectionHeading}>Confirm Case Submission</Text>
           <Text style={styles.helperText}>
             Please verify all details below. Once submitted, a unique Case ID will be
             generated for administrator review.
@@ -108,7 +108,7 @@ export function ConfirmDossierModal({
             disabled={isSubmitting}
           >
             <Text style={styles.primaryButtonText}>
-              {isSubmitting ? 'Submitting Dossier...' : 'Confirm & Submit Report'}
+              {isSubmitting ? 'Submitting Case...' : 'Confirm & Submit Report'}
             </Text>
           </TouchableOpacity>
 

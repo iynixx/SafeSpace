@@ -75,7 +75,7 @@ export default function AdminSosTab({ officerName, onCountChange }: AdminSosTabP
     <View>
       <View style={styles.queueHeaderRow}>
         <Text style={styles.queueTitle}>
-          🚨 Live Emergency Incidents ({incidents.length})
+          Live Emergency Incidents ({incidents.length})
         </Text>
         <Pressable
           style={styles.refreshBtn}
@@ -90,7 +90,7 @@ export default function AdminSosTab({ officerName, onCountChange }: AdminSosTabP
         <ActivityIndicator size="large" color="#B54545" style={{ marginTop: 24 }} />
       ) : incidents.length === 0 ? (
         <View style={styles.emptyCard}>
-          <Text style={styles.emptyIcon}>🛡️</Text>
+          <Text style={styles.emptyIcon}></Text>
           <Text style={styles.emptyTitle}>Campus All Clear</Text>
           <Text style={styles.emptySub}>
             No active SOS distress signals currently reported on campus.
@@ -166,7 +166,7 @@ export default function AdminSosTab({ officerName, onCountChange }: AdminSosTabP
                   onPress={() => handleOpenMap(incident.latitude, incident.longitude)}
                   accessibilityRole="button"
                 >
-                  <Text style={styles.mapBtnText}>🗺️ View on Maps</Text>
+                  <Text style={styles.mapBtnText}>View on Maps</Text>
                 </Pressable>
 
                 {!isAck && (
@@ -182,7 +182,7 @@ export default function AdminSosTab({ officerName, onCountChange }: AdminSosTabP
                     {actingIncidentId === incident.incidentId ? (
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
-                      <Text style={styles.ackBtnText}>🚨 Dispatch Patrol Unit</Text>
+                      <Text style={styles.ackBtnText}>Dispatch Patrol Unit</Text>
                     )}
                   </Pressable>
                 )}

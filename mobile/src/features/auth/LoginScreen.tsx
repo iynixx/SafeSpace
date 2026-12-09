@@ -207,7 +207,7 @@ export default function LoginScreen() {
             {error !== '' && (
               <View style={styles.errorBox}>
                 <Text style={styles.errorText}>
-                  ⚠️ {error}
+                  {error}
                 </Text>
               </View>
             )}

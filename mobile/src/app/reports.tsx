@@ -229,7 +229,7 @@ export default function ReportsScreen() {
         {receiptCase ? (
           <View style={styles.card}>
             <View style={styles.receiptBadge}>
-              <Text style={styles.receiptBadgeText}>DOSSIER SUBMITTED</Text>
+              <Text style={styles.receiptBadgeText}>CASE SUBMITTED</Text>
             </View>
             <Text style={styles.sectionHeading}>Official Case Receipt</Text>
             <Text style={styles.helperText}>
@@ -342,6 +342,7 @@ export default function ReportsScreen() {
                 if (validationErrors.length > 0) setValidationErrors([]);
               }}
               placeholder="e.g., School of Computer Sciences Foyer, USM"
+              placeholderTextColor="#64748B"
             />
 
             <View style={styles.labelRow}>
@@ -362,6 +363,7 @@ export default function ReportsScreen() {
               }}
               placeholder="Describe what happened, who was involved, and any immediate context..."
               multiline
+              placeholderTextColor="#64748B"
               numberOfLines={5}
               textAlignVertical="top"
             />
@@ -411,7 +413,7 @@ export default function ReportsScreen() {
               style={styles.primaryButton}
               onPress={validateAndOpenPreview}
             >
-              <Text style={styles.primaryButtonText}>Review & Preview Dossier</Text>
+              <Text style={styles.primaryButtonText}>Review & Preview Case</Text>
             </TouchableOpacity>
           </View>
         )}

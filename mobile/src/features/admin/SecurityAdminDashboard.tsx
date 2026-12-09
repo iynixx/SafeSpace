@@ -42,7 +42,7 @@ export default function SecurityAdminDashboard({
         {/* Top Header Card: Admin & Sign Out */}
         <View style={styles.headerCard}>
           <Text style={styles.greetingText}>
-            👤 Admin
+            Admin
           </Text>
 
           <View style={styles.headerActions}>

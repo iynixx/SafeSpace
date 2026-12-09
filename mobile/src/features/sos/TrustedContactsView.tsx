@@ -190,7 +190,7 @@ export default function TrustedContactsView({
       <View style={tcStyles.headerRow}>
         <View style={{ flex: 1 }}>
           <Text style={tcStyles.sectionTitle}>
-            👥 Trusted Emergency Contacts
+            Trusted Emergency Contacts
           </Text>
           <Text style={tcStyles.sectionSubtitle}>
             Enrolled recipients receive automatic silent push alerts when you
@@ -363,7 +363,7 @@ export default function TrustedContactsView({
               </View>
 
               <Text style={tcStyles.phoneText}>
-                📞 {c.phoneNumber}
+                {c.phoneNumber}
               </Text>
 
               <Text style={tcStyles.consentBadge}>

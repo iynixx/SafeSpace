@@ -61,7 +61,7 @@ export default function HideRescueModeView({
         accessibilityLabel="Activate screen blackout cover"
       >
         <Text style={stealthStyles.blackoutButtonText}>
-          🌑 Darken Screen (Hide Glow)
+          Darken Screen (Hide Glow)
         </Text>
         <Text style={stealthStyles.blackoutButtonSubtext}>
           Location updates continue silently. Tap anywhere to wake.
@@ -120,7 +120,7 @@ export default function HideRescueModeView({
         accessibilityRole="button"
       >
         <Text style={stealthStyles.dialerButtonText}>
-          📞 Whisper / Silent Call — 999
+          Whisper / Silent Call — 999
         </Text>
       </Pressable>
 
