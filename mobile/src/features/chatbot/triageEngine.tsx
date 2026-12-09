@@ -1,48 +1,78 @@
 import { ReportCategoryOption, TriageAssessment } from './chatbotTypes';
 
-const LEVEL_5_KEYWORDS = [
-  'kill', 'weapon', 'knife', 'beat', 'beating', 'bleeding', 'attack',
-  'attacking', 'choke', 'kidnap', 'suicide', 'hurt myself', 'end my life',
-  'trapped', 'assault', 'rape', 'emergency', 'help me now', 'danger right now',
+const LEVEL_5_PATTERNS: RegExp[] = [
+  /\bkill(s|ed|ing)?\b/i,
+  /\bweapon[a-z]*\b/i,
+  /\bknif[a-z]*\b|\bknives\b/i,
+  /\bbeat(s|en|ing)?\b/i,
+  /\bbleed(s|ing)?\b|\bblood\b/i,
+  /\battack[a-z]*\b/i,
+  /\bchok[a-z]*\b|\bstrangl[a-z]*\b/i,
+  /\bkidnap[a-z]*\b|\babduct[a-z]*\b/i,
+  /\bsuicid[a-z]*\b/i,
+  /\bhurt(ing)?\s+myself\b|\bself[\s-]?harm\b|\bend\s+my\s+life\b|\bwant\s+to\s+die\b/i,
+  /\btrapped\b/i,
+  /\bassault[a-z]*\b/i,
+  /\brape[ds]?\b|\braping\b/i,
+  /\bemergency\b|\bhelp\s+me\s+now\b|\bdanger\s+right\s+now\b/i,
   // Bahasa Malaysia
-  'bunuh', 'senjata', 'pisau', 'pukul', 'berdarah', 'serang', 'cekik',
-  'culik', 'bunuh diri', 'cederakan diri', 'terperangkap', 'rogol', 'kecemasan', 'tolong sekarang',
+  /\bbunuh(\s+diri)?\b|\bmembunuh\b/i,
+  /\bsenjata\b|\bpisau\b|\b(mem)?pukul[a-z]*\b|\bberdarah\b|\b(meny)?erang[a-z]*\b/i,
+  /\b(men)?cekik\b|\b(men)?culik\b|\bcederakan\s+diri\b|\bterperangkap\b|\b(me)?rogol\b/i,
+  /\bkecemasan\b|\btolong\s+sekarang\b/i,
 ];
 
-const LEVEL_4_KEYWORDS = [
-  'follow', 'following me', 'stalk', 'stalking', 'threat', 'threaten',
-  'cornered', 'unsafe', 'scared to walk', 'waiting outside', 'hit',
-  'push', 'grab', 'extort', 'blackmail', 'violence', 'hazing',
+const LEVEL_4_PATTERNS: RegExp[] = [
+  /\bfollow(s|ed|ing)?(\s+me)?\b/i,
+  /\bstalk[a-z]*\b/i,
+  /\bthreat[a-z]*\b/i,
+  /\bcorner(ed|ing)?\b/i,
+  /\bunsafe\b|\bnot\s+safe\b|\bscared\s+to\s+walk\b|\bwaiting\s+outside\b/i,
+  /\bhit(s|ting)?\b|\bslap(s|ped|ping)?\b|\bpunch(es|ed|ing)?\b|\bkick(s|ed|ing)?\b/i,
+  /\bpush(es|ed|ing)?\b|\bgrab(s|bed|bing)?\b/i,
+  /\bextort[a-z]*\b|\bblackmail[a-z]*\b|\bviolen[a-z]*\b|\bhazing\b/i,
   // Bahasa Malaysia
-  'ikut', 'mengekori', 'intip', 'mengintip', 'ugut', 'ugutan', 'mengugut',
-  'tidak selamat', 'tak selamat', 'takut balik', 'tunggu di luar', 'peras ugut', 'keganasan',
+  /\b(meng)?ekor[a-z]*\b|\b(meng)?ikut[a-z]*\b|\b(meng)?intip[a-z]*\b|\b(meng)?ugut[a-z]*\b/i,
+  /\b(tidak|tak)\s+selamat\b|\btakut\s+balik\b|\btunggu\s+di\s+luar\b|\bperas\s+ugut\b|\bkeganasan\b/i,
 ];
 
-const LEVEL_3_KEYWORDS = [
-  'bully', 'bullied', 'bullying', 'cyberbully', 'cyberbullied', 'harass', 'harassed', 'harassment',
-  'screenshot', 'message', 'group chat', 'rumor', 'spread', 'insult', 'mock', 'evidence',
-  'record', 'proof', 'report', 'intimidat', 'coerce',
+const LEVEL_3_PATTERNS: RegExp[] = [
+  /\bbull(y|ies|ied|ying)\b/i,
+  /\bcyber[\s-]?bull(y|ies|ied|ying)\b/i,
+  /\bharass[a-z]*\b/i,
+  /\bintimidat[a-z]*\b|\bcoerc[a-z]*\b/i,
+  /\bscreenshot[a-z]*\b|\bgroup\s+chat\b|\brumou?r[a-z]*\b/i,
+  /\bspread(ing)?\s+(rumou?rs?|lies|photos?|videos?)\b/i,
+  /\binsult[a-z]*\b|\bmock(s|ed|ing)?\b|\bhumiliat[a-z]*\b|\bdefam[a-z]*\b/i,
+  /\b(preserve|collect|save|record)\s+(proof|evidence)\b|\bevidence\b|\bproof\b/i,
   // Bahasa Malaysia
-  'buli', 'buli siber', 'ganggu', 'gangguan', 'tangkapan layar', 'fitnah',
-  'sebarkan', 'hina', 'ejek', 'bukti', 'rakam', 'lapor', 'laporan',
+  /\bbuli(\s+siber)?\b|\bmembuli\b|\b(meng)?ganggu[a-z]*\b|\bgangguan\b/i,
+  /\btangkapan\s+layar\b|\bfitnah\b|\bsebarkan\b|\b(meng)?hina[a-z]*\b|\b(meng)?ejek[a-z]*\b|\bbukti\b/i,
 ];
 
-const LEVEL_2_KEYWORDS = [
-  'anxious', 'anxiety', 'stress', 'stressed', 'depressed', 'lonely',
-  'isolated', 'cry', 'crying', 'panic', 'overwhelmed', 'afraid', 'worried',
-  'counsel', 'cant sleep', "can't sleep",
+const LEVEL_2_PATTERNS: RegExp[] = [
+  /\bdepress[a-z]*\b/i,
+  /\banxi[a-z]*\b/i,
+  /\bstress[a-z]*\b/i,
+  /\bpanick?[a-z]*\b/i,
+  /\blonel[a-z]*\b|\bisolat[a-z]*\b|\boverwhelm[a-z]*\b/i,
+  /\bcry(ing)?\b|\bcrie[ds]\b|\bbreak(ing)?\s+down\b/i,
+  /\bafraid\b|\bworri[a-z]*\b|\bscared\b|\bhopeless[a-z]*\b|\bhelpless[a-z]*\b|\bsad(ness)?\b/i,
+  /\bcounsel[a-z]*\b|\btherap[a-z]*\b/i,
+  /\bcan'?t\s+sleep\b|\bcannot\s+sleep\b|\binsomnia\b/i,
   // Bahasa Malaysia
-  'risau', 'cemas', 'tertekan', 'stres', 'murung', 'sunyi', 'menangis',
-  'panik', 'takut', 'kaunseling', 'tidak boleh tidur', 'tak boleh tidur',
+  /\brisau[a-z]*\b|\bcemas[a-z]*\b|\btertekan\b|\btekanan\b|\bstres[a-z]*\b/i,
+  /\b(ke)?murung[a-z]*\b|\b(ke)?sunyi[a-z]*\b|\bmenangis\b|\bpanik\b|\btakut\b|\bkaunseling\b/i,
+  /\b(tidak|tak)\s+boleh\s+tidur\b|\bsedih\b/i,
 ];
 
 const BM_MARKERS = [
   'saya', 'aku', 'tolong', 'takut', 'buli', 'ugut', 'ikut', 'ganggu',
-  'tidak', 'tak', 'boleh', 'sedang', 'kawan', 'asrama', 'kampus', 'risau', 'tertekan',
+  'tidak', 'tak', 'boleh', 'sedang', 'kawan', 'asrama', 'kampus', 'risau', 'tertekan', 'murung', 'sedih',
 ];
 
-function containsAny(text: string, keywords: string[]): boolean {
-  return keywords.some((kw) => text.includes(kw));
+function matchesAny(text: string, patterns: RegExp[]): boolean {
+  return patterns.some((pattern) => pattern.test(text));
 }
 
 function isBahasaMelayu(normalized: string): boolean {
@@ -50,19 +80,19 @@ function isBahasaMelayu(normalized: string): boolean {
 }
 
 function inferReportCategory(normalized: string): ReportCategoryOption {
-  if (containsAny(normalized, ['cyberbully', 'cyberbullied', 'buli siber', 'group chat', 'online', 'screenshot', 'social media'])) {
+  if (matchesAny(normalized, [/\bcyber[\s-]?bull[a-z]*\b/i, /\bbuli\s+siber\b/i, /\bgroup\s+chat\b/i, /\bonline\b/i, /\bscreenshot[a-z]*\b/i, /\bsocial\s+media\b/i])) {
     return 'Cyberbullying';
   }
-  if (containsAny(normalized, ['follow', 'stalk', 'ikut', 'mengekori', 'intip'])) {
+  if (matchesAny(normalized, [/\bfollow[a-z]*\b/i, /\bstalk[a-z]*\b/i, /\b(meng)?ikut[a-z]*\b/i, /\b(meng)?ekor[a-z]*\b/i, /\b(meng)?intip[a-z]*\b/i])) {
     return 'Stalking / Following';
   }
-  if (containsAny(normalized, ['locker', 'property', 'damage', 'steal', 'tamper', 'rosak', 'curi'])) {
+  if (matchesAny(normalized, [/\blocker[a-z]*\b/i, /\bproperty\b/i, /\bdamag[a-z]*\b/i, /\bsteal[a-z]*\b|\bstole[n]?\b/i, /\btamper[a-z]*\b/i, /\brosak\b/i, /\bcuri\b/i])) {
     return 'Property Tampering';
   }
-  if (containsAny(normalized, ['hit', 'push', 'grab', 'beat', 'weapon', 'attack', 'physical', 'pukul', 'serang', 'pisau'])) {
+  if (matchesAny(normalized, [/\bhit(s|ting)?\b/i, /\bpush[a-z]*\b/i, /\bgrab[a-z]*\b/i, /\bbeat(s|en|ing)?\b/i, /\bweapon[a-z]*\b/i, /\battack[a-z]*\b/i, /\bphysical\b/i, /\bpukul[a-z]*\b/i, /\bserang[a-z]*\b/i, /\bpisau\b/i])) {
     return 'Physical Intimidation';
   }
-  if (containsAny(normalized, ['harass', 'bully', 'insult', 'mock', 'rumor', 'threat', 'buli', 'ganggu', 'ugut', 'hina'])) {
+  if (matchesAny(normalized, [/\bharass[a-z]*\b/i, /\bbull(y|ies|ied|ying)\b/i, /\binsult[a-z]*\b/i, /\bmock[a-z]*\b/i, /\brumou?r[a-z]*\b/i, /\bthreat[a-z]*\b/i, /\bbuli\b/i, /\bganggu[a-z]*\b/i, /\bugut[a-z]*\b/i, /\bhina[a-z]*\b/i])) {
     return 'Verbal Harassment';
   }
   return 'Other';
@@ -72,11 +102,11 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
   await new Promise((resolve) => setTimeout(resolve, 350));
 
   const cleaned = rawInput.trim();
-  const normalized = cleaned.toLowerCase();
+  const normalized = cleaned.toLowerCase().replace(/[\u2018\u2019]/g, "'");
   const isBM = isBahasaMelayu(normalized);
   const reportCategory = inferReportCategory(normalized);
 
-  if (containsAny(normalized, LEVEL_5_KEYWORDS)) {
+  if (matchesAny(normalized, LEVEL_5_PATTERNS)) {
     return {
       urgencyLevel: 5,
       riskLabel: 'CRITICAL THREAT',
@@ -99,7 +129,7 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
     };
   }
 
-  if (containsAny(normalized, LEVEL_4_KEYWORDS)) {
+  if (matchesAny(normalized, LEVEL_4_PATTERNS)) {
     return {
       urgencyLevel: 4,
       riskLabel: 'HIGH RISK',
@@ -121,7 +151,7 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
     };
   }
 
-  if (containsAny(normalized, LEVEL_3_KEYWORDS)) {
+  if (matchesAny(normalized, LEVEL_3_PATTERNS)) {
     return {
       urgencyLevel: 3,
       riskLabel: 'MODERATE RISK',
@@ -143,7 +173,7 @@ export async function analyzeUserMessage(rawInput: string): Promise<TriageAssess
     };
   }
 
-  if (containsAny(normalized, LEVEL_2_KEYWORDS)) {
+  if (matchesAny(normalized, LEVEL_2_PATTERNS)) {
     return {
       urgencyLevel: 2,
       riskLabel: 'EMOTIONAL DISTRESS',
