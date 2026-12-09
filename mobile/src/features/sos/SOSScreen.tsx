@@ -328,7 +328,7 @@ export default function SOSScreen() {
       {/* User Banner & Sign Out */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <Text style={{ fontSize: 13, color: '#172A3A', fontWeight: 'bold' }}>
-          👤 User
+          User
         </Text>
         <Pressable
           style={{ backgroundColor: '#FEE2E2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
@@ -384,7 +384,7 @@ export default function SOSScreen() {
               accessibilityRole="button"
               accessibilityLabel="Return Home for SOS Button"
             >
-              <Text style={styles.locationButtonText}>← Return Home for SOS Button</Text>
+              <Text style={styles.locationButtonText}>Return Home for SOS Button</Text>
             </Pressable>
           </>
         ) : (
@@ -458,13 +458,13 @@ export default function SOSScreen() {
                 }}
               >
                 {alarmState.status === 'playing'
-                  ? `🔊 Alarm Sounding (Volume ${alarmState.volumePercent}%)`
+                  ? `Alarm Sounding (Volume ${alarmState.volumePercent}%)`
                   : alarmState.status === 'muted'
-                  ? '🔇 Alarm Silenced (SOS remains active)'
+                  ? 'Alarm Silenced (SOS remains active)'
                   : alarmState.status === 'interrupted'
-                  ? '⚠️ Alarm Interrupted by Device Audio Focus'
+                  ? 'Alarm Interrupted by Device Audio Focus'
                   : alarmState.status === 'error'
-                  ? '⚠️ Alarm Audio Unavailable'
+                  ? 'Alarm Audio Unavailable'
                   : 'Alarm Idle'}
               </Text>
               {alarmState.message && (
@@ -562,7 +562,6 @@ export default function SOSScreen() {
               accessibilityRole="button"
               accessibilityLabel="Escape Mode"
             >
-              <Text style={styles.modeIcon}>{'\u{1F6B6}'}</Text>
               <Text style={styles.modeTitle}>ESCAPE</Text>
               <Text style={styles.modeDescriptionCentered}>Find a safe place</Text>
             </Pressable>
@@ -577,7 +576,6 @@ export default function SOSScreen() {
               accessibilityRole="button"
               accessibilityLabel="Hide and Rescue Mode"
             >
-              <Text style={styles.modeIcon}>{'\u{1F6E1}\uFE0F'}</Text>
               <Text style={styles.modeTitle}>HIDE & RESCUE</Text>
               <Text style={styles.modeDescriptionCentered}>Stay and seek help</Text>
             </Pressable>
@@ -614,7 +612,7 @@ export default function SOSScreen() {
             accessibilityRole="button"
           >
             <View style={{ flex: 1, paddingRight: 10 }}>
-              <Text style={styles.sectionTitle}>📍 Safe Locations Directory</Text>
+              <Text style={styles.sectionTitle}>Safe Locations Directory</Text>
               <Text style={[styles.description, { marginBottom: 0 }]}>
                 Browse verified campus safe zones (Non-emergency)
               </Text>

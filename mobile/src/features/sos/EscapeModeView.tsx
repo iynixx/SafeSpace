@@ -44,7 +44,7 @@ export default function EscapeModeView({ location, incidentId }: EscapeModeViewP
   return (
     <View style={escapeStyles.container}>
       <View style={escapeStyles.headerBanner}>
-        <Text style={escapeStyles.headerTitle}>🏃 ESCAPE MODE — SAFE HAVENS</Text>
+        <Text style={escapeStyles.headerTitle}>ESCAPE MODE — SAFE HAVENS</Text>
         <Text style={escapeStyles.headerSubtitle}>
           Select a verified safe location below for one-tap walking directions.
         </Text>
@@ -85,7 +85,7 @@ export default function EscapeModeView({ location, incidentId }: EscapeModeViewP
                 accessibilityRole="button"
                 accessibilityLabel={`Navigate to ${facility.name}`}
               >
-                <Text style={escapeStyles.navButtonText}>📍 Start Walking Directions</Text>
+                <Text style={escapeStyles.navButtonText}>Start Walking Directions</Text>
               </Pressable>
 
               {facility.phone && (
@@ -95,7 +95,7 @@ export default function EscapeModeView({ location, incidentId }: EscapeModeViewP
                   accessibilityRole="button"
                   accessibilityLabel={`Call ${facility.name}`}
                 >
-                  <Text style={escapeStyles.callFacilityText}>📞 Call Station</Text>
+                  <Text style={escapeStyles.callFacilityText}>Call Station</Text>
                 </Pressable>
               )}
             </View>

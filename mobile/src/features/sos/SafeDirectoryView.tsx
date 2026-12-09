@@ -44,7 +44,7 @@ export default function SafeDirectoryView({ location }: SafeDirectoryViewProps) 
     <View style={dirStyles.container}>
       {/* Non-Emergency Notice */}
       <View style={dirStyles.nonEmergencyNotice}>
-        <Text style={dirStyles.noticeIcon}>ℹ️</Text>
+        <Text style={dirStyles.noticeIcon}></Text>
         <View style={dirStyles.noticeTextContainer}>
           <Text style={dirStyles.noticeTitle}>Non-Emergency Directory</Text>
           <Text style={dirStyles.noticeSubtitle}>
@@ -77,7 +77,7 @@ export default function SafeDirectoryView({ location }: SafeDirectoryViewProps) 
               onPress={() => handleNavigate(fac)}
               accessibilityRole="button"
             >
-              <Text style={dirStyles.navBtnText}>🗺️ Walking Route</Text>
+              <Text style={dirStyles.navBtnText}>Walking Route</Text>
             </Pressable>
 
             {fac.phone && (
@@ -86,7 +86,7 @@ export default function SafeDirectoryView({ location }: SafeDirectoryViewProps) 
                 onPress={() => handleCall(fac.phone!, fac.name)}
                 accessibilityRole="button"
               >
-                <Text style={dirStyles.callBtnText}>📞 Inquiries</Text>
+                <Text style={dirStyles.callBtnText}>Inquiries</Text>
               </Pressable>
             )}
           </View>

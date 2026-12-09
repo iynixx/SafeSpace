@@ -249,7 +249,7 @@ export default function HomeScreen() {
               fontWeight: 'bold',
             }}
           >
-            👤 {currentUser.role === 'ROLE_ADMIN' ? 'Admin' : 'User'}
+            {currentUser.role === 'ROLE_ADMIN' ? 'Admin' : 'User'}
           </Text>
 
           <Pressable
@@ -296,7 +296,7 @@ export default function HomeScreen() {
                 fontSize: 13,
               }}
             >
-              🛡️ Open SafeSpace Admin Console →
+              Open SafeSpace Admin Console
             </Text>
           </Pressable>
         )}
