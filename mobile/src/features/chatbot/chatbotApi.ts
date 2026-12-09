@@ -17,18 +17,18 @@ function getBackendBaseUrl(): string {
     return envChatbotUrl;
   }
 
-  // 1. Reuse the host from EXPO_PUBLIC_API_URL (set automatically by the .bat scripts)
+  // Reuse the host from EXPO_PUBLIC_API_URL (set automatically by the .bat scripts)
   const apiHost = extractHost(process.env.EXPO_PUBLIC_API_URL);
   if (apiHost) {
     return `http://${apiHost}:8000/api/chatbot`;
   }
 
-  // 2. Web fallback
+  // Web fallback
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.hostname) {
     return `http://${window.location.hostname}:8000/api/chatbot`;
   }
 
-  // 3. Expo hostUri / debuggerHost fallback (LAN IP when running on a physical device)
+  // Expo hostUri / debuggerHost fallback (LAN IP when running on a physical device)
   const hostUri =
     Constants.expoConfig?.hostUri ||
     (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
@@ -40,7 +40,7 @@ function getBackendBaseUrl(): string {
     return `http://${hostUriHost}:8000/api/chatbot`;
   }
 
-  // 4. Emulator / local fallback (or replace with your PC's Wi-Fi IPv4, e.g. '192.168.1.25')
+  // Emulator / local fallback /replace with PC's Wi-Fi IPv4
   const fallbackIp = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
   return `http://${fallbackIp}:8000/api/chatbot`;
 }
