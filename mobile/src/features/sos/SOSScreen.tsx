@@ -248,7 +248,9 @@ export default function SOSScreen() {
     setSelectedMode(mode);
     emergencySessionStore.updateMode(mode);
 
-    if (mode === 'hide') {
+    if (mode === 'escape') {
+      void handleGetLocation();
+    } else if (mode === 'hide') {
       setShowGPSDetails(false);
     }
   };
@@ -583,7 +585,12 @@ export default function SOSScreen() {
 
           {/* Escape Mode View */}
           {selectedMode === 'escape' && (
-            <EscapeModeView location={location} incidentId={incidentId} />
+            <EscapeModeView
+              location={location}
+              incidentId={incidentId}
+              onRefreshLocation={() => void handleGetLocation()}
+              loadingLocation={loadingLocation}
+            />
           )}
 
           {/* Hide & Rescue Mode Stealth View */}
@@ -608,13 +615,19 @@ export default function SOSScreen() {
         <View style={styles.sosCard}>
           <Pressable
             style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
-            onPress={() => setShowDirectory(!showDirectory)}
+            onPress={() => {
+              const next = !showDirectory;
+              setShowDirectory(next);
+              if (next) {
+                void handleGetLocation();
+              }
+            }}
             accessibilityRole="button"
           >
             <View style={{ flex: 1, paddingRight: 10 }}>
               <Text style={styles.sectionTitle}>Safe Locations Directory</Text>
               <Text style={[styles.description, { marginBottom: 0 }]}>
-                Browse verified campus safe zones (Non-emergency)
+                Browse nearby emergency places & USM campus safe zones (Non-emergency)
               </Text>
             </View>
             <Text style={{ color: '#247D78', fontWeight: 'bold', fontSize: 13, flexShrink: 0 }}>
@@ -623,7 +636,11 @@ export default function SOSScreen() {
           </Pressable>
 
           {showDirectory && (
-            <SafeDirectoryView location={location} />
+            <SafeDirectoryView
+              location={location}
+              onRefreshLocation={() => void handleGetLocation()}
+              loadingLocation={loadingLocation}
+            />
           )}
         </View>
       )}

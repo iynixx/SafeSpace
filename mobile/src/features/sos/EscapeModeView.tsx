@@ -1,19 +1,47 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Linking, Alert } from 'react-native';
 import { GPSCoordinates } from '../../services/locationService';
 import {
   getSortedSafeFacilities,
+  isOutsideCampusRadius,
+  launchNearbyEmergencySearch,
   launchWalkingNavigation,
+  type NearbyEmergencyCategory,
   SafeFacility,
 } from '../../services/safeFacilitiesService';
 
 interface EscapeModeViewProps {
   location: GPSCoordinates | null;
   incidentId: string | null;
+  onRefreshLocation?: () => void;
+  loadingLocation?: boolean;
 }
 
-export default function EscapeModeView({ location, incidentId }: EscapeModeViewProps) {
+export default function EscapeModeView({
+  location,
+  incidentId,
+  onRefreshLocation,
+  loadingLocation,
+}: EscapeModeViewProps) {
   const facilities = useMemo(() => getSortedSafeFacilities(location), [location]);
+  const outsideCampus = useMemo(() => isOutsideCampusRadius(location), [location]);
+  const [searchingCategory, setSearchingCategory] =
+    useState<NearbyEmergencyCategory | null>(null);
+
+  const handleFindNearby = async (category: NearbyEmergencyCategory) => {
+    setSearchingCategory(category);
+    try {
+      const result = await launchNearbyEmergencySearch(category, location);
+      if (!result.opened) {
+        Alert.alert(
+          'Unable to Open Google Maps',
+          'Please check that Google Maps or a browser is available on your device.'
+        );
+      }
+    } finally {
+      setSearchingCategory(null);
+    }
+  };
 
   const handleStartNavigation = async (facility: SafeFacility) => {
     Alert.alert(
@@ -46,12 +74,81 @@ export default function EscapeModeView({ location, incidentId }: EscapeModeViewP
       <View style={escapeStyles.headerBanner}>
         <Text style={escapeStyles.headerTitle}>ESCAPE MODE — SAFE HAVENS</Text>
         <Text style={escapeStyles.headerSubtitle}>
-          Select a verified safe location below for one-tap walking directions.
+          Use live GPS search below anywhere you are, or select a verified USM campus safe haven.
         </Text>
       </View>
 
+      {/* Live GPS Dynamic Search (Anywhere Outside/Inside Campus) */}
+      <View style={escapeStyles.liveSearchCard}>
+        <View style={escapeStyles.liveSearchHeader}>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={escapeStyles.liveSearchTitle}>
+              Find Nearest Help Around Your Current GPS
+            </Text>
+            <Text style={escapeStyles.liveSearchCoords}>
+              {location
+                ? `Current GPS: ${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`
+                : loadingLocation
+                ? 'Acquiring live GPS coordinates...'
+                : 'GPS updating — Google Maps will also use device location'}
+            </Text>
+          </View>
+          {onRefreshLocation && (
+            <Pressable
+              style={escapeStyles.refreshChip}
+              onPress={onRefreshLocation}
+              disabled={loadingLocation}
+            >
+              <Text style={escapeStyles.refreshChipText}>
+                {loadingLocation ? 'Syncing...' : '↻ Refresh'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+
+        <View style={escapeStyles.nearbyRow}>
+          <Pressable
+            style={escapeStyles.policeBtn}
+            onPress={() => void handleFindNearby('police')}
+            disabled={searchingCategory !== null}
+            accessibilityRole="button"
+          >
+            <Text style={escapeStyles.nearbyBtnText}>
+              {searchingCategory === 'police'
+                ? 'Opening Maps...'
+                : 'Nearest Police Station'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={escapeStyles.hospitalBtn}
+            onPress={() => void handleFindNearby('hospital')}
+            disabled={searchingCategory !== null}
+            accessibilityRole="button"
+          >
+            <Text style={escapeStyles.nearbyBtnText}>
+              {searchingCategory === 'hospital'
+                ? 'Opening Maps...'
+                : 'Nearest Hospital / Clinic'}
+            </Text>
+          </Pressable>
+        </View>
+
+        {outsideCampus && (
+          <Text style={escapeStyles.outsideNotice}>
+            You appear to be outside USM Penang ({facilities[0]?.formattedDistance} from campus). Use the live GPS Google Maps buttons above for nearest help in your current area.
+          </Text>
+        )}
+      </View>
+
+      <Text style={escapeStyles.campusSectionHeading}>
+        {outsideCampus
+          ? 'USM Penang Campus Safe Havens (Offline / Campus Fallback)'
+          : 'Verified Campus Safe Havens (USM Penang)'}
+      </Text>
+
       {facilities.map((facility, index) => {
-        const isClosest = index === 0 && facility.distanceMeters !== null;
+        const isClosest = !outsideCampus && index === 0 && facility.distanceMeters !== null;
 
         return (
           <View
@@ -236,5 +333,83 @@ const escapeStyles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 8,
     fontStyle: 'italic',
+  },
+  liveSearchCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1.5,
+    borderColor: '#247D78',
+  },
+  liveSearchHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  liveSearchTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#172A3A',
+  },
+  liveSearchCoords: {
+    fontSize: 11.5,
+    color: '#4B6072',
+    marginTop: 2,
+  },
+  refreshChip: {
+    backgroundColor: '#E0F2F1',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  refreshChipText: {
+    fontSize: 11.5,
+    fontWeight: 'bold',
+    color: '#00695C',
+  },
+  nearbyRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  policeBtn: {
+    flex: 1,
+    backgroundColor: '#1D4ED8',
+    paddingVertical: 11,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hospitalBtn: {
+    flex: 1,
+    backgroundColor: '#B54545',
+    paddingVertical: 11,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nearbyBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+  outsideNotice: {
+    marginTop: 10,
+    fontSize: 11.5,
+    color: '#92400E',
+    backgroundColor: '#FEF3C7',
+    padding: 8,
+    borderRadius: 8,
+    lineHeight: 16,
+  },
+  campusSectionHeading: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#4B6072',
+    marginBottom: 8,
   },
 });
