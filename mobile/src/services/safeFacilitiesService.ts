@@ -1,5 +1,9 @@
+import * as Location from 'expo-location';
 import { Linking, Platform } from 'react-native';
-import { GPSCoordinates } from './locationService';
+import {
+  ensureLocationServicesEnabledAndroid,
+  GPSCoordinates,
+} from './locationService';
 
 export type FacilityCategory = 'security' | 'police' | 'medical' | 'student_affairs';
 
@@ -159,6 +163,110 @@ export async function launchWalkingNavigation(facility: SafeFacility): Promise<b
       return true;
     } catch {
       return false;
+    }
+  }
+}
+
+export type NearbyEmergencyCategory = 'police' | 'hospital';
+
+export function isOutsideCampusRadius(
+  userCoords: GPSCoordinates | null,
+  thresholdMeters = 15000
+): boolean {
+  if (!userCoords) return false;
+  const sorted = getSortedSafeFacilities(userCoords);
+  const closestDist = sorted[0]?.distanceMeters;
+  return closestDist !== null && closestDist !== undefined && closestDist > thresholdMeters;
+}
+
+async function resolveFreshCoordinates(
+  fallbackCoords: GPSCoordinates | null
+): Promise<GPSCoordinates | null> {
+  try {
+    const perm = await Location.getForegroundPermissionsAsync();
+    if (!perm.granted) {
+      return fallbackCoords;
+    }
+
+    const enabled = await ensureLocationServicesEnabledAndroid(true);
+    if (!enabled) {
+      return fallbackCoords;
+    }
+
+    const timeoutPromise = new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), 2500)
+    );
+    const livePosition = await Promise.race([
+      Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      }),
+      timeoutPromise,
+    ]);
+
+    if (livePosition) {
+      return {
+        latitude: livePosition.coords.latitude,
+        longitude: livePosition.coords.longitude,
+        accuracy: livePosition.coords.accuracy,
+        timestamp: livePosition.timestamp,
+      };
+    }
+
+    const lastKnown = await Location.getLastKnownPositionAsync({
+      maxAge: 60000,
+    });
+    if (lastKnown) {
+      return {
+        latitude: lastKnown.coords.latitude,
+        longitude: lastKnown.coords.longitude,
+        accuracy: lastKnown.coords.accuracy,
+        timestamp: lastKnown.timestamp,
+      };
+    }
+  } catch {
+    // Fall back to existing coordinates or let Google Maps search around device GPS
+  }
+
+  return fallbackCoords;
+}
+
+/**
+ * Opens Google Maps searching for the nearest police station or hospital/clinic
+ * centered dynamically around the user's current live GPS coordinates anywhere.
+ */
+export async function launchNearbyEmergencySearch(
+  category: NearbyEmergencyCategory,
+  fallbackCoords: GPSCoordinates | null
+): Promise<{ opened: boolean; usedCoords: GPSCoordinates | null }> {
+  const coords = await resolveFreshCoordinates(fallbackCoords);
+  const query = category === 'police' ? 'police station' : 'hospital clinic';
+  const encodedQuery = encodeURIComponent(query);
+
+  const webUrl = coords
+    ? `https://www.google.com/maps/search/${encodedQuery}/@${coords.latitude},${coords.longitude},14z`
+    : `https://www.google.com/maps/search/?api=1&query=${encodedQuery}`;
+
+  const androidGeoUrl = coords
+    ? `geo:${coords.latitude},${coords.longitude}?q=${encodedQuery}`
+    : null;
+
+  try {
+    if (Platform.OS === 'android' && androidGeoUrl) {
+      const supported = await Linking.canOpenURL(androidGeoUrl);
+      if (supported) {
+        await Linking.openURL(androidGeoUrl);
+        return { opened: true, usedCoords: coords };
+      }
+    }
+    await Linking.openURL(webUrl);
+    return { opened: true, usedCoords: coords };
+  } catch (error) {
+    console.error('Failed to open Google Maps nearby search:', error);
+    try {
+      await Linking.openURL(webUrl);
+      return { opened: true, usedCoords: coords };
+    } catch {
+      return { opened: false, usedCoords: coords };
     }
   }
 }

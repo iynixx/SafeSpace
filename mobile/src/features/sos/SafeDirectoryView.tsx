@@ -1,18 +1,42 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Linking, Alert } from 'react-native';
 import { GPSCoordinates } from '../../services/locationService';
 import {
   getSortedSafeFacilities,
+  isOutsideCampusRadius,
+  launchNearbyEmergencySearch,
   launchWalkingNavigation,
+  type NearbyEmergencyCategory,
   SafeFacility,
 } from '../../services/safeFacilitiesService';
 
 interface SafeDirectoryViewProps {
   location: GPSCoordinates | null;
+  onRefreshLocation?: () => void;
+  loadingLocation?: boolean;
 }
 
-export default function SafeDirectoryView({ location }: SafeDirectoryViewProps) {
+export default function SafeDirectoryView({
+  location,
+  onRefreshLocation,
+  loadingLocation,
+}: SafeDirectoryViewProps) {
   const facilities = useMemo(() => getSortedSafeFacilities(location), [location]);
+  const outsideCampus = useMemo(() => isOutsideCampusRadius(location), [location]);
+  const [searchingCategory, setSearchingCategory] =
+    useState<NearbyEmergencyCategory | null>(null);
+
+  const handleFindNearby = async (category: NearbyEmergencyCategory) => {
+    setSearchingCategory(category);
+    try {
+      const result = await launchNearbyEmergencySearch(category, location);
+      if (!result.opened) {
+        Alert.alert('Map Error', 'Could not open Google Maps on this device.');
+      }
+    } finally {
+      setSearchingCategory(null);
+    }
+  };
 
   const handleNavigate = async (facility: SafeFacility) => {
     Alert.alert(
@@ -48,10 +72,79 @@ export default function SafeDirectoryView({ location }: SafeDirectoryViewProps) 
         <View style={dirStyles.noticeTextContainer}>
           <Text style={dirStyles.noticeTitle}>Non-Emergency Directory</Text>
           <Text style={dirStyles.noticeSubtitle}>
-            Browse campus facilities and directions. No emergency alerts are sent.
+            Search nearby help from your current GPS or browse USM campus facilities. No emergency alerts are sent.
           </Text>
         </View>
       </View>
+
+      {/* Live GPS Dynamic Nearby Search */}
+      <View style={dirStyles.liveCard}>
+        <View style={dirStyles.liveHeader}>
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text style={dirStyles.liveTitle}>
+              Search Nearby Using Current GPS
+            </Text>
+            <Text style={dirStyles.liveCoords}>
+              {location
+                ? `GPS: ${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}`
+                : loadingLocation
+                ? 'Acquiring live GPS...'
+                : 'Maps will search around device GPS'}
+            </Text>
+          </View>
+          {onRefreshLocation && (
+            <Pressable
+              style={dirStyles.refreshBtn}
+              onPress={onRefreshLocation}
+              disabled={loadingLocation}
+            >
+              <Text style={dirStyles.refreshBtnText}>
+                {loadingLocation ? 'Syncing...' : '↻ Refresh'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+
+        <View style={dirStyles.nearbyRow}>
+          <Pressable
+            style={dirStyles.policeBtn}
+            onPress={() => void handleFindNearby('police')}
+            disabled={searchingCategory !== null}
+            accessibilityRole="button"
+          >
+            <Text style={dirStyles.nearbyBtnText}>
+              {searchingCategory === 'police'
+                ? 'Opening Maps...'
+                : 'Nearest Police Station'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={dirStyles.hospitalBtn}
+            onPress={() => void handleFindNearby('hospital')}
+            disabled={searchingCategory !== null}
+            accessibilityRole="button"
+          >
+            <Text style={dirStyles.nearbyBtnText}>
+              {searchingCategory === 'hospital'
+                ? 'Opening Maps...'
+                : 'Nearest Hospital / Clinic'}
+            </Text>
+          </Pressable>
+        </View>
+
+        {outsideCampus && (
+          <Text style={dirStyles.outsideNote}>
+            Outside USM Penang ({facilities[0]?.formattedDistance} from campus). Use the Google Maps buttons above to see nearest help in your current city/state.
+          </Text>
+        )}
+      </View>
+
+      <Text style={dirStyles.campusHeading}>
+        {outsideCampus
+          ? 'USM Penang Campus Safe Zones (Offline Fallback)'
+          : 'Verified USM Campus Safe Zones'}
+      </Text>
 
       {/* Facility List */}
       {facilities.map((fac) => (
@@ -209,5 +302,83 @@ const dirStyles = StyleSheet.create({
     color: '#546E7A',
     fontSize: 12,
     fontWeight: '600',
+  },
+  liveCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#247D78',
+  },
+  liveHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  liveTitle: {
+    fontSize: 13.5,
+    fontWeight: 'bold',
+    color: '#172A3A',
+  },
+  liveCoords: {
+    fontSize: 11,
+    color: '#546E7A',
+    marginTop: 2,
+  },
+  refreshBtn: {
+    backgroundColor: '#E0F2F1',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 6,
+  },
+  refreshBtnText: {
+    fontSize: 11,
+    fontWeight: 'bold',
+    color: '#00695C',
+  },
+  nearbyRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  policeBtn: {
+    flex: 1,
+    backgroundColor: '#1D4ED8',
+    borderRadius: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hospitalBtn: {
+    flex: 1,
+    backgroundColor: '#B54545',
+    borderRadius: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nearbyBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+  outsideNote: {
+    marginTop: 8,
+    fontSize: 11,
+    color: '#92400E',
+    backgroundColor: '#FEF3C7',
+    padding: 7,
+    borderRadius: 6,
+    lineHeight: 15,
+  },
+  campusHeading: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#4B6072',
+    marginBottom: 8,
   },
 });
