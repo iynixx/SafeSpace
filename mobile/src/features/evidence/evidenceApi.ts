@@ -25,6 +25,7 @@ function formatDuration(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+// Upload audio/video file to Cloudinary and return HTTPS URL + delete token
 async function uploadEvidenceToCloudinary(record: EvidenceRecord): Promise<{
   secureUrl: string;
   deleteToken?: string;
@@ -99,6 +100,7 @@ async function uploadEvidenceToCloudinary(record: EvidenceRecord): Promise<{
   };
 }
 
+// Save evidence to Firestore and auto-create an Admin case if auto-locked at 2 minutes
 export async function saveEvidenceToCloud(
   record: EvidenceRecord
 ): Promise<EvidenceRecord> {
@@ -176,6 +178,7 @@ export async function loadUserEvidenceFromCloud(): Promise<EvidenceRecord[]> {
   return records;
 }
 
+// Delete unlocked draft from Cloudinary (via delete token) and Firestore
 export async function deleteEvidenceFromCloud(
   record: EvidenceRecord
 ): Promise<void> {

@@ -44,6 +44,7 @@ export default function AdminCasesTab({
   const [openDropdownCaseId, setOpenDropdownCaseId] = useState<string | null>(null);
   const [userContacts, setUserContacts] = useState<Record<string, ReporterContact>>({});
 
+  // Subscribe to real-time incident cases from Firestore
   useEffect(() => {
     const unsubscribe = subscribeToAllAdminCases((liveCases) => {
       const typedCases = liveCases as CaseWithUserId[];
@@ -53,7 +54,7 @@ export default function AdminCasesTab({
     return () => unsubscribe();
   }, []);
 
-  // Look up user email & phoneNumber from Firestore `users` by userId
+  // Look up user email & phone number from Firestore `users` by userId
   useEffect(() => {
     const missingUserIds = Array.from(
       new Set(
@@ -103,6 +104,7 @@ export default function AdminCasesTab({
     }
   };
 
+  // Persist tracking status change to Firestore
   const handleSelectCaseStatus = async (item: CaseWithUserId, nextStatus: CaseStatus) => {
     setOpenDropdownCaseId(null);
     if (item.status === nextStatus) return;

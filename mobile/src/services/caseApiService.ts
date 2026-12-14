@@ -31,6 +31,7 @@ function getLiveTimestamp(): string {
   return `${y}-${m}-${d} ${hh}:${mm}:${ss}`;
 }
 
+// Save a new manual or 2-minute auto-locked incident case to Firestore
 export async function submitIncidentCaseToFirebase(
   casePayload: Omit<IncidentCase, 'updatedAt'> & {
     updatedAt?: string;
@@ -73,6 +74,7 @@ export function subscribeToStudentCases(
   );
 }
 
+// Real-time listener for all incident cases on the Administrator dashboard
 export function subscribeToAllAdminCases(
   onUpdate: (cases: IncidentCase[]) => void
 ): () => void {
@@ -94,6 +96,7 @@ export function subscribeToAllAdminCases(
   );
 }
 
+// Update case tracking status in Firestore
 export async function updateCaseStatusInFirebase(
   caseId: string,
   status: CaseStatus,
@@ -109,6 +112,7 @@ export async function updateCaseStatusInFirebase(
   await updateDoc(doc(db, CASES_COLLECTION, caseId), updates);
 }
 
+// Fetch reporter email and phoneNumber via authenticated Spring Boot endpoint
 export async function fetchUserContactById(
   userId?: string
 ): Promise<ReporterContact> {
