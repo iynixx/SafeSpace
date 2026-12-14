@@ -426,6 +426,7 @@ export default function EvidenceScreen() {
     setSelectedMediaType('video');
   };
 
+  // Start audio or video recording
   const handleStartRecording = async () => {
     const granted = await checkAllRequiredPermissions();
     if (!granted) return;
@@ -461,6 +462,7 @@ export default function EvidenceScreen() {
     }
   };
 
+  // Stop recording manually before 2 minutes and save as draft
   const handleManualStop = async () => {
     stopReasonRef.current = 'manual';
     const capturedSeconds = elapsedRef.current;
@@ -483,6 +485,7 @@ export default function EvidenceScreen() {
     }
   };
 
+  // Auto-stop at 120 seconds, lock read-only, and create admin case
   const triggerAutoStop = async () => {
     stopReasonRef.current = 'auto';
     setRecorderState('STOPPING');
@@ -509,7 +512,7 @@ export default function EvidenceScreen() {
     setCameraFacing((prev) => (prev === 'back' ? 'front' : 'back'));
   };
 
-  // Consistent replay playback for both audio and video
+  // Playback for both audio and video
   const handleReplayMedia = async (item: EvidenceRecord) => {
     try {
       await setAudioModeAsync({
@@ -548,6 +551,7 @@ export default function EvidenceScreen() {
     audioPlayer.seekTo(targetSec);
   };
 
+  // Delete unlocked draft recording from Firestore, Cloudinary, and local storage
   const handleDeleteDraft = (item: EvidenceRecord) => {
     if (item.locked) {
       Alert.alert(

@@ -24,6 +24,7 @@ interface Props {
 
 const STATUS_STEPS: CaseStatus[] = ['Submitted', 'Under Review', 'Closed'];
 
+// Ensure Cloudinary MP4 videos use H.264/AAC encoding for device playback
 function getPlayableEvidenceUrl(uri: string, mimeType?: string): string {
   const isVideo = mimeType === 'video/mp4' || uri.toLowerCase().endsWith('.mp4');
   if (isVideo && uri.includes('/video/upload/') && !uri.includes('/ac_aac')) {
@@ -78,6 +79,7 @@ export default function CaseDetailModal({
             contentContainerStyle={{ paddingBottom: 20 }}
             showsVerticalScrollIndicator
           >
+            {/* Reporter contact details shown in Administrator view */}
             {showReporterContact && (
               <>
                 <Text style={[styles.detailLabel, { marginTop: 0 }]}>
@@ -146,6 +148,7 @@ export default function CaseDetailModal({
               </>
             )}
 
+            {/* Attached evidence list with external cloud link viewer */}
             <Text style={styles.detailLabel}>
               Linked Evidence ({attachments.length})
             </Text>
