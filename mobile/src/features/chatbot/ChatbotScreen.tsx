@@ -9,6 +9,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -316,9 +317,12 @@ export default function ChatbotScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom', 'left', 'right']}>
-      <KeyboardAvoidingView
-        style={styles.flexContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        <KeyboardAvoidingView
+          style={styles.flexContainer}
+          behavior="padding"
+          keyboardVerticalOffset={
+          Platform.OS === 'ios' ? 90 : (StatusBar.currentHeight ?? 24) + 56
+        }
       >
         {/* Top Confidential Status Banner with History & New Chat */}
         <View style={styles.headerBanner}>
