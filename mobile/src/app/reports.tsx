@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import * as Location from 'expo-location';
 import {
-  SafeAreaView,
   ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { reportStyles as styles } from '../styles/reportStyles';
 import EvidencePickerModal from '../features/report/EvidencePickerModal';
@@ -217,7 +217,7 @@ export default function ReportsScreen() {
     description.trim().length < 15;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.pageTitleContainer}>
           <Text style={styles.pageTitle}>New Incident Form</Text>

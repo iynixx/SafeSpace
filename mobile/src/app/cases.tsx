@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { subscribeToStudentCases } from '../services/caseApiService';
 import {
-  SafeAreaView,
   ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { CASE_COLORS, myCaseStyles as styles } from '../styles/MyCasestyles';
 import CaseDetailModal from '../features/myCase/caseDetails';
@@ -62,7 +62,7 @@ export default function CasesScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Page Title */}
         <View style={styles.pageTitleContainer}>
