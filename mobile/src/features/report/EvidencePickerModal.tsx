@@ -39,6 +39,17 @@ function formatDuration(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function getLocalTimestamp(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  const seconds = String(now.getSeconds()).padStart(2, '0');
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+}
+
 function mapModule2RecordToEvidenceItem(record: EvidenceRecord): EvidenceItem {
   const mediaLabel =
     record.mediaType === 'video' ? 'Video Recording' : 'Audio Recording';
@@ -290,7 +301,7 @@ export default function EvidencePickerModal({
 
       setIsUploadingLocal(true);
 
-      const now = new Date().toISOString().replace('T', ' ').slice(0, 16);
+      const now = getLocalTimestamp();
 
       const newLocalItems: EvidenceItem[] = await Promise.all(
         result.assets.map(async (asset, index) => {
